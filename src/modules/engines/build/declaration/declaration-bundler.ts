@@ -1,7 +1,7 @@
 import path from 'node:path';
 import fs from 'node:fs';
 
-import type * as ts from 'typescript/unstable/ast';
+import type * as ts from 'typescript/ast';
 import type {
 	API,
 	Checker,
@@ -10,10 +10,11 @@ import type {
 	ModuleResolutionEntry,
 	ModuleResolver,
 	Program,
+	RawCompilerOptions,
 	ScriptKind,
 	Symbol as TypeScriptSymbol,
 	Type,
-} from 'typescript/unstable/sync';
+} from 'typescript/sync';
 
 import { PackageResolver } from '../../../packages/package-resolver';
 import { createPackageName } from '../../../../utils/package/create-package-name';
@@ -22,9 +23,9 @@ import { flattenDiagnosticText, getTypeScriptApi } from '../../../../utils/types
 /**
  * AST helpers, compiler enums and filesystem helpers of the TypeScript API in one namespace.
  */
-type TypeScript = typeof import('typescript/unstable/ast')
-	& typeof import('typescript/unstable/sync')
-	& typeof import('typescript/unstable/fs');
+type TypeScript = typeof import('typescript/ast')
+	& typeof import('typescript/sync')
+	& typeof import('typescript/fs');
 
 export interface DeclarationBundleOptions
 {
@@ -151,9 +152,9 @@ export async function bundleDeclarations(options: DeclarationBundleOptions): Pro
 async function loadTypeScript(): Promise<TypeScript>
 {
 	const [ast, compiler, fileSystem] = await Promise.all([
-		import('typescript/unstable/ast'),
-		import('typescript/unstable/sync'),
-		import('typescript/unstable/fs'),
+		import('typescript/ast'),
+		import('typescript/sync'),
+		import('typescript/fs'),
 	]);
 
 	return { ...ast, ...compiler, ...fileSystem };
@@ -3156,7 +3157,7 @@ function emitSourceDeclarations(
 		return null;
 	}
 
-	const compilerOptions: CompilerOptions = {
+	const compilerOptions: RawCompilerOptions = {
 		...externalOptions,
 		target: tsModule.ScriptTarget.ESNext,
 		module: tsModule.ModuleKind.ESNext,
@@ -3384,7 +3385,7 @@ function collectOwnDiagnostics(
  */
 function collectNpmTypesResolutions(
 	api: API,
-	compilerOptions: CompilerOptions,
+	compilerOptions: RawCompilerOptions,
 	imports: Array<{ moduleName: string; containingDirectory: string }>,
 ): ModuleResolutionEntry[]
 {
@@ -3531,7 +3532,7 @@ function createDtsProgram(
 	npmTypesResolutions: ModuleResolutionEntry[],
 ): DtsProgram
 {
-	const compilerOptions: CompilerOptions = {
+	const compilerOptions: RawCompilerOptions = {
 		target: tsModule.ScriptTarget.ESNext,
 		module: tsModule.ModuleKind.ESNext,
 		moduleResolution: tsModule.ModuleResolutionKind.Bundler,

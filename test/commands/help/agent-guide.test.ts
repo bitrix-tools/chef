@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { describe, it, before } from 'mocha';
 import { assert } from 'chai';
 
-import { commandRegistry, loadCommand } from '../../../src/commands/command-registry';
+import { commandRegistry } from '../../../src/commands/command-registry';
 import { getAgentGuideTemplatePath, renderAgentGuide } from '../../../src/commands/help/render-agent-guide';
 import { CF } from '../../../src/diagnostics/diagnostic-codes';
 import { getChefVersion } from '../../../src/utils/chef-version';
@@ -38,7 +38,7 @@ describe('agent guide', () => {
 		topLevelCommands = new Map();
 		for (const entry of commandRegistry)
 		{
-			topLevelCommands.set(entry.name, await loadCommand(entry));
+			topLevelCommands.set(entry.name, await entry.load());
 		}
 
 		allCommands = [...topLevelCommands.values()].flatMap(collectCommands);

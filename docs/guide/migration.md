@@ -292,4 +292,4 @@ import { Button } from 'ui.buttons';
 6. **Обновить CI/CD**
    - Заменить `bitrix build` → `chef build`
    - Заменить `bitrix test` → `chef test`
-   - Убедиться что Node.js >= 22
+   - Убедиться, что Node.js 22.22.2+, 24.15+ или 26+

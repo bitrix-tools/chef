@@ -1,6 +1,6 @@
 import { Command, program } from 'commander';
 
-import { commandRegistry, loadCommand } from '../command-registry';
+import { commandRegistry } from '../command-registry';
 import { renderAgentGuide } from './render-agent-guide';
 
 async function findCommand(commandPath: string[]): Promise<Command | null>
@@ -12,7 +12,7 @@ async function findCommand(commandPath: string[]): Promise<Command | null>
 		return null;
 	}
 
-	let command = await loadCommand(entry);
+	let command = await entry.load();
 	for (const subcommandName of subcommandNames)
 	{
 		const subcommand = command.commands.find((candidate) => candidate.name() === subcommandName);

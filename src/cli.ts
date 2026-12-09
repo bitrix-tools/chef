@@ -7,7 +7,7 @@ import { CF } from './diagnostics/diagnostic-codes';
 import { formatError } from './diagnostics/format-error';
 import { checkForUpdates } from './utils/update-notifier';
 import { getChefVersion } from './utils/chef-version';
-import { commandRegistry, loadCommand } from './commands/command-registry';
+import { commandRegistry } from './commands/command-registry';
 
 import type { CommandRegistryEntry } from './commands/command-registry';
 
@@ -29,7 +29,7 @@ function lazyCommand(entry: CommandRegistryEntry): Command
 
 		executed = true;
 
-		const command = await loadCommand(entry);
+		const command = await entry.load();
 
 		const argv = process.argv.slice(process.argv.indexOf(entry.name) + 1);
 		await command.parseAsync(argv, { from: 'user' });

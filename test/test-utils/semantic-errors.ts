@@ -7,8 +7,8 @@ import { flattenDiagnosticText, getTypeScriptApi } from '../../src/utils/typescr
 export async function getSemanticErrors(rootFiles: string[]): Promise<string[]>
 {
 	const api = await getTypeScriptApi();
-	const { ModuleKind } = await import('typescript/unstable/sync');
-	const { ScriptTarget } = await import('typescript/unstable/ast');
+	const { ModuleKind } = await import('typescript/sync');
+	const { ScriptTarget } = await import('typescript/ast');
 
 	const program = api.createProgram(rootFiles, {
 		strict: true,
