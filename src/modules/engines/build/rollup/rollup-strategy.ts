@@ -8,6 +8,7 @@ import {
 	type InputOptions,
 	type OutputOptions,
 	type RollupLog,
+	type RollupError,
 	type Plugin,
 	type RollupBuild,
 	type RollupOutput,
@@ -226,13 +227,23 @@ export class RollupBuildStrategy extends BuildStrategy
 			? rollupCode
 			: (rollupCode && RollupBuildStrategy.#rollupWarningCodes[rollupCode]) ?? code;
 
-		if (error instanceof Error && 'loc' in error)
+		if (!(error instanceof Error))
+		{
+			return {
+				code: errorCode,
+				message: String(error),
+			};
+		}
+
+		const message = RollupBuildStrategy.getLogMessage(error as RollupError);
+
+		if ('loc' in error)
 		{
 			const loc = (error as any).loc;
 
 			return {
 				code: errorCode,
-				message: error.message,
+				message,
 				frame: (error as any).frame,
 				loc: loc?.file ? { file: loc.file, line: loc.line, column: loc.column } : undefined,
 			};
@@ -240,8 +251,36 @@ export class RollupBuildStrategy extends BuildStrategy
 
 		return {
 			code: errorCode,
-			message: error instanceof Error ? error.message : String(error),
+			message,
 		};
+	}
+
+	/**
+	 * The text of a Rollup log without the "[plugin x] path (line:column): " prefix Rollup adds to `message`:
+	 * the location is reported separately. A log that names a module but has no position keeps the module path
+	 * in front of the text, since nothing else shows it.
+	 */
+	protected static getLogMessage(log: RollupLog): string
+	{
+		const { message, originalMessage } = log;
+
+		// A copy of an augmented log (e.g. an error combined with a failed hook) keeps `originalMessage`
+		// while its `message` says more, so the field is used only while it is the tail of the message.
+		if (originalMessage === undefined || !message.endsWith(originalMessage))
+		{
+			return message;
+		}
+
+		if (log.id && !log.loc)
+		{
+			const modulePath = path.isAbsolute(log.id)
+				? normalizePath(path.relative(process.cwd(), log.id))
+				: log.id;
+
+			return `${modulePath}: ${originalMessage}`;
+		}
+
+		return originalMessage;
 	}
 
 	static readonly #rollupWarningCodes: Record<string, string> = {
@@ -406,7 +445,7 @@ export class RollupBuildStrategy extends BuildStrategy
 
 				const entry = {
 					code,
-					message: warning.message,
+					message: RollupBuildStrategy.getLogMessage(warning),
 					frame: warning.frame,
 					loc: warning.loc?.file
 						? {
@@ -484,7 +523,7 @@ export class RollupBuildStrategy extends BuildStrategy
 				{
 					warningsRef.push({
 						code: CF.UNUSED_EXTERNAL_IMPORT,
-						message: warning.message,
+						message: RollupBuildStrategy.getLogMessage(warning),
 					});
 				}
 
@@ -495,7 +534,7 @@ export class RollupBuildStrategy extends BuildStrategy
 
 			warningsRef.push({
 				code,
-				message: warning.message,
+				message: RollupBuildStrategy.getLogMessage(warning),
 				frame: warning.frame,
 				loc: warning.loc?.file
 					? {

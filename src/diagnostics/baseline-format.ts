@@ -8,22 +8,14 @@ export const riskColors: Record<string, (text: string) => string> = {
 	low: chalk.green,
 };
 
-export function cleanBaselineMessage(message: string): string
-{
-	return message
-		.replace(/^\[plugin [^\]]+\]\s*/, '')
-		.replace(/^.+?\(\d+:\d+\):\s*/, '');
-}
-
 export function extractBrowsersStr(message: string): string | undefined
 {
-	return cleanBaselineMessage(message).match(/targets(?:\s*\([^)]*\))?:\s*(.+)$/)?.[1];
+	return message.match(/targets(?:\s*\([^)]*\))?:\s*(.+)$/)?.[1];
 }
 
 export function extractFeatureName(message: string): string | null
 {
-	const cleaned = cleanBaselineMessage(message);
-	const match = cleaned.match(/^(.+?)(?:\s+is not supported|\s+may not be supported)/);
+	const match = message.match(/^(.+?)(?:\s+is not supported|\s+may not be supported)/);
 	if (!match)
 	{
 		return null;
@@ -41,8 +33,7 @@ export function extractFeatureName(message: string): string | null
 
 export function extractFeatureLabel(message: string): string
 {
-	const cleaned = cleanBaselineMessage(message);
-	const label = cleaned.replace(/\s*(?:is not supported|may not be supported) by targets.*$/, '');
+	const label = message.replace(/\s*(?:is not supported|may not be supported) by targets.*$/, '');
 
 	if (!label.startsWith('CSS '))
 	{

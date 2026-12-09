@@ -32,7 +32,6 @@ import { CF } from '../../diagnostics/diagnostic-codes';
 import { formatError } from '../../diagnostics/format-error';
 import { stripAnsi } from '../../diagnostics/code-frame';
 import {
-	cleanBaselineMessage,
 	extractBrowsersStr,
 	extractFeatureName,
 	extractFeatureLabel,

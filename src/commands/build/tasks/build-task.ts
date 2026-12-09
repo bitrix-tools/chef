@@ -24,13 +24,11 @@ function diagnosticToDetail(log: BuildDiagnostic, root: string, relativeRoot: st
 		? { file: log.loc.file, line: log.loc.line, column: log.loc.column, root }
 		: undefined;
 
-	const rawMessage = log.message.replace(/^\[plugin [^\]]+\]\s*/, '');
-
 	return {
 		type: 'error',
 		code: log.code,
 		severity,
-		message: shortenPaths(rawMessage, relativeRoot),
+		message: shortenPaths(log.message, relativeRoot),
 		details: log.details,
 		frame: log.frame,
 		loc,

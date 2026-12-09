@@ -10,7 +10,9 @@ import { RollupBuildStrategy } from '../../../src/modules/engines/build/rollup/r
 import { Environment } from '../../../src/environment/environment';
 import { CF } from '../../../src/diagnostics/diagnostic-codes';
 
-import type { RollupLog } from 'rollup';
+import { rollup, type Plugin, type RollupLog } from 'rollup';
+
+import { normalizePath } from '../../../src/utils/path/normalize';
 
 // Access protected static methods via subclass for testing
 class TestableRollupStrategy extends RollupBuildStrategy
@@ -53,6 +55,16 @@ class TestableRollupStrategy extends RollupBuildStrategy
 	static testMakeGlobals(dependencies: string[]): Record<string, string>
 	{
 		return RollupBuildStrategy.makeGlobals(dependencies);
+	}
+
+	static testToDiagnostic(error: unknown)
+	{
+		return RollupBuildStrategy.toDiagnostic(error);
+	}
+
+	static testGetLogMessage(log: RollupLog): string
+	{
+		return RollupBuildStrategy.getLogMessage(log);
 	}
 }
 
@@ -271,6 +283,131 @@ describe('RollupBuildStrategy', () => {
 
 			assert.lengthOf(warningsRef, 1);
 			assert.equal(warningsRef[0].code, CF.UNRESOLVED_IMPORT);
+		});
+	});
+
+	describe('diagnostic messages', () => {
+		let directory: string;
+		let entry: string;
+
+		beforeEach(() => {
+			directory = fs.mkdtempSync(path.join(os.tmpdir(), 'chef-rollup-messages-'));
+			entry = path.join(directory, 'app.js');
+			fs.writeFileSync(entry, 'export const value = this;\n');
+		});
+
+		afterEach(() => {
+			fs.rmSync(directory, { recursive: true, force: true });
+		});
+
+		async function collectWarnings(plugin: Plugin)
+		{
+			const { onWarning, warningsRef } = TestableRollupStrategy.testCreateOnWarningHandler();
+			const bundle = await rollup({ input: entry, plugins: [plugin], onwarn: onWarning });
+			await bundle.close();
+
+			return warningsRef;
+		}
+
+		async function catchBuildError(plugin: Plugin): Promise<unknown>
+		{
+			try
+			{
+				await rollup({ input: entry, plugins: [plugin], onwarn: () => {} });
+			}
+			catch (error)
+			{
+				return error;
+			}
+
+			throw new Error('The build did not fail');
+		}
+
+		it('should keep only the text of a positioned plugin warning, even with brackets and colons in it', async () => {
+			const warnings = await collectWarnings({
+				name: 'demo',
+				transform()
+				{
+					this.warn('value [x] (3:4): is odd', 7);
+				},
+			});
+
+			const pluginWarning = warnings.find((warning) => warning.code === CF.PLUGIN_WARNING);
+			assert.equal(pluginWarning?.message, 'value [x] (3:4): is odd');
+			assert.deepEqual(pluginWarning?.loc, { file: entry, line: 1, column: 7 });
+		});
+
+		it('should keep the module path of a plugin warning without a position', async () => {
+			const warnings = await collectWarnings({
+				name: 'demo',
+				transform()
+				{
+					this.warn('value [x] (3:4): is odd');
+				},
+			});
+
+			const modulePath = normalizePath(path.relative(process.cwd(), entry));
+			const pluginWarning = warnings.find((warning) => warning.code === CF.PLUGIN_WARNING);
+			assert.equal(pluginWarning?.message, `${modulePath}: value [x] (3:4): is odd`);
+			assert.isUndefined(pluginWarning?.loc);
+		});
+
+		it('should drop the plugin name from a warning outside of a module', async () => {
+			const warnings = await collectWarnings({
+				name: 'demo',
+				buildStart()
+				{
+					this.warn('file [x] not found');
+				},
+			});
+
+			const pluginWarning = warnings.find((warning) => warning.code === CF.PLUGIN_WARNING);
+			assert.equal(pluginWarning?.message, 'file [x] not found');
+		});
+
+		it('should drop the module path from a Rollup warning', async () => {
+			const warnings = await collectWarnings({ name: 'demo' });
+
+			const thisWarning = warnings.find((warning) => warning.code === CF.THIS_IS_UNDEFINED);
+			assert.match(thisWarning!.message, /^The 'this' keyword is equivalent to 'undefined'/);
+			assert.equal(thisWarning?.loc?.file, entry);
+		});
+
+		it('should keep only the text of a positioned plugin error', async () => {
+			const error = await catchBuildError({
+				name: 'demo',
+				transform()
+				{
+					this.error('value [x] (3:4): is broken', 7);
+				},
+			});
+
+			const diagnostic = TestableRollupStrategy.testToDiagnostic(error);
+			assert.equal(diagnostic.message, 'value [x] (3:4): is broken');
+			assert.deepEqual(diagnostic.loc, { file: entry, line: 1, column: 7 });
+		});
+
+		it('should keep the message of an error thrown by a plugin as is', async () => {
+			const error = await catchBuildError({
+				name: 'demo',
+				transform()
+				{
+					throw new Error('thrown [x] (3:4): as is');
+				},
+			});
+
+			const diagnostic = TestableRollupStrategy.testToDiagnostic(error);
+			assert.equal(diagnostic.message, 'thrown [x] (3:4): as is');
+		});
+
+		it('should keep a message that says more than its original text', () => {
+			const message = TestableRollupStrategy.testGetLogMessage({
+				message: 'There was an error during the build:\n  first\nAdditionally, handling the error failed:\n  second',
+				originalMessage: 'first',
+				plugin: 'demo',
+			});
+
+			assert.match(message, /Additionally, handling the error failed/);
 		});
 	});
 

@@ -226,17 +226,19 @@ export class PlaywrightUnitStrategy extends UnitTestStrategy
 
 	static #toBuildFailure(file: string, error: unknown, affectedFiles: string[], options: UnitTestOptions): BrokenTestFile
 	{
-		const { message, id, loc } = (error ?? {}) as {
+		const { message, originalMessage, id, loc } = (error ?? {}) as {
 			message?: string;
+			originalMessage?: string;
 			id?: string;
 			loc?: { file?: string; line: number; column: number };
 		};
 
-		// The message starts with the plugin and the module path ("[plugin x] path (10:0): ")
-		// and ends with a code frame; both are rendered from the location below instead.
-		const firstLine = String(message ?? error).split('\n')[0].replace(/^\[plugin [^\]]+\] /, '');
-		const modulePrefix = id
-			? new RegExp(`^\\S*${escapeRegExp(path.basename(id))}(?: \\(\\d+:\\d+\\))?: `)
+		// Rollup keeps the text without its "[plugin x] path (10:0): " prefix in `originalMessage`.
+		// An error thrown by a plugin is passed as is: Babel starts it with the module path ("path: ").
+		// A trailing code frame is dropped too; both are rendered from the location below instead.
+		const firstLine = String(originalMessage ?? message ?? error).split('\n')[0];
+		const modulePrefix = id && originalMessage === undefined
+			? new RegExp(`^\\S*${escapeRegExp(path.basename(id))}: `)
 			: null;
 		const reason = modulePrefix ? firstLine.replace(modulePrefix, '') : firstLine;
 		const location = loc ? `${loc.file ?? id}:${loc.line}:${loc.column + 1}` : null;
