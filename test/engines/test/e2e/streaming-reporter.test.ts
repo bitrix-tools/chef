@@ -4,7 +4,7 @@ import { assert } from 'chai';
 import StreamingReporter, { findSkipReason } from '../../../../src/modules/engines/test/e2e/playwright/streaming-reporter';
 import { parseTokenStream } from '../../../../src/modules/engines/test/e2e/parse-token-stream';
 
-import type { TestCase, TestResult } from '@playwright/test/reporter';
+import type { FullConfig, Suite, TestCase, TestResult } from '@playwright/test/reporter';
 import type { TestToken } from '../../../../src/modules/engines/test/test-types';
 
 type Annotation = { type: string; description?: string };
@@ -105,5 +105,55 @@ describe('StreamingReporter', () => {
 
 		assert.lengthOf(tokens, 1);
 		assert.isUndefined(tokens[0].skipReason);
+	});
+
+	describe('--list', () => {
+		const originalList = process.env.CHEF_LIST;
+
+		afterEach(() => {
+			if (originalList === undefined)
+			{
+				delete process.env.CHEF_LIST;
+			}
+			else
+			{
+				process.env.CHEF_LIST = originalList;
+			}
+		});
+
+		function listTests(tests: TestCase[]): TestToken[]
+		{
+			process.env.CHEF_LIST = '1';
+
+			return captureTokens((reporter) => {
+				reporter.onBegin({} as FullConfig, { allTests: () => tests } as unknown as Suite);
+			});
+		}
+
+		function createListedTest(title: string, expectedStatus: string, annotations: Annotation[] = []): TestCase
+		{
+			return {
+				annotations,
+				expectedStatus,
+				titlePath: () => ['', 'chromium', 'spec.ts', 'Suite', title],
+			} as unknown as TestCase;
+		}
+
+		it('marks a test skipped in a describe block with its reason', () => {
+			const tokens = listTests([
+				createListedTest('inner', 'skipped', [{ type: 'skip', description: 'not on CI' }]),
+				createListedTest('declared', 'skipped', [{ type: 'skip' }]),
+				createListedTest('runs', 'passed'),
+			]);
+
+			assert.deepEqual(
+				tokens.map((token) => [token.id, token.title, token.pending, token.skipReason]),
+				[
+					['TEST_LISTED', 'inner', true, 'not on CI'],
+					['TEST_LISTED', 'declared', true, undefined],
+					['TEST_LISTED', 'runs', false, undefined],
+				],
+			);
+		});
 	});
 });

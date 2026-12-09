@@ -25,6 +25,20 @@ describe('JSON test merger', () => {
 		assert.notProperty(details.tests[0].results.Firefox, 'skipReason');
 	});
 
+	it('marks a listed test that will be skipped and keeps its reason', () => {
+		const details = mergeTokens([
+			{ id: 'TEST_LISTED', title: 'later', suite: ['S'], browser: 'Chromium', pending: true, skipReason: 'not on CI' },
+			{ id: 'TEST_LISTED', title: 'bare', suite: ['S'], browser: 'Chromium', pending: true },
+			{ id: 'TEST_LISTED', title: 'runs', suite: ['S'], browser: 'Chromium' },
+		]);
+
+		const [later, bare, runs] = details.tests;
+		assert.equal(later.status, 'listed');
+		assert.deepEqual(later.results.Chromium, { status: 'listed', skipped: true, skipReason: 'not on CI' });
+		assert.deepEqual(bare.results.Chromium, { status: 'listed', skipped: true });
+		assert.deepEqual(runs.results.Chromium, { status: 'listed' });
+	});
+
 	it('leaves the skip reason out when none was given', () => {
 		const details = mergeTokens([
 			{ id: 'TEST_PENDING', title: 'later', suite: ['S'], browser: 'Chromium' },

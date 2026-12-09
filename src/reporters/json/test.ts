@@ -58,8 +58,12 @@ export type BrowserTestResult = {
 	// Retries before this result. > 0 on a passed test means it failed at first and only
 	// passed on a retry — without it a "passed" here is indistinguishable from a clean run.
 	retries?: number,
-	// Reason given to test.skip('reason') for a skipped e2e test. Absent when no reason was
-	// given, and always for unit tests (Mocha's skip takes no reason).
+	// --list only: the test will be skipped (it.skip, test.skip(title, body), a skip in a
+	// describe block). Absent for a test that would run.
+	skipped?: boolean,
+	// Reason given to test.skip('reason') for a skipped e2e test, or for a listed one that will
+	// be skipped. Absent when no reason was given, and always for unit tests (Mocha's skip
+	// takes no reason).
 	skipReason?: string,
 };
 
@@ -522,7 +526,11 @@ export function createMerger(): Merger
 				{
 					browserResult.retries = token.retries;
 				}
-				if (status === 'skipped' && token.skipReason)
+				if (status === 'listed' && token.pending)
+				{
+					browserResult.skipped = true;
+				}
+				if ((status === 'skipped' || browserResult.skipped) && token.skipReason)
 				{
 					browserResult.skipReason = token.skipReason;
 				}

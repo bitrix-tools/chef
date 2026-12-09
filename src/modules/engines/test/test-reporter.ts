@@ -220,7 +220,14 @@ export class TestReporter
 	readonly #suiteStacks = new Map<string, string[]>();
 	readonly #suiteStats = new Map<string, SuiteStats>();
 	readonly #failedTests: FailedTest[] = [];
-	readonly #listedTests: Array<{ suitePath: string; title: string; file?: string; line?: number; pending: boolean }> = [];
+	readonly #listedTests: Array<{
+		suitePath: string;
+		title: string;
+		file?: string;
+		line?: number;
+		pending: boolean;
+		skipReason?: string;
+	}> = [];
 	readonly #slowTests: SlowTest[] = [];
 	readonly #browsers = new Set<string>();
 	// Per-engine startup stage ("starting", "building", "preparing", …) shown in the status
@@ -449,6 +456,7 @@ export class TestReporter
 				file: token.file,
 				line: token.line,
 				pending: token.pending ?? false,
+				skipReason: token.skipReason,
 			});
 			return;
 		}
@@ -1021,7 +1029,7 @@ export class TestReporter
 	{
 		// Dedupe across browsers — a test repeated per project is one test in the listing.
 		const seen = new Set<string>();
-		const bySuite = new Map<string, Array<{ title: string; pending: boolean }>>();
+		const bySuite = new Map<string, Array<{ title: string; pending: boolean; skipReason?: string }>>();
 		let skipped = 0;
 		for (const test of this.#listedTests)
 		{
@@ -1036,7 +1044,7 @@ export class TestReporter
 				skipped++;
 			}
 			const list = bySuite.get(test.suitePath) ?? [];
-			list.push({ title: test.title, pending: test.pending });
+			list.push({ title: test.title, pending: test.pending, skipReason: test.skipReason });
 			bySuite.set(test.suitePath, list);
 		}
 
@@ -1059,7 +1067,7 @@ export class TestReporter
 				// Reuse the run-report look: skipped tests get the yellow ○ + "skipped"
 				// marker; a test that would run gets a neutral grey ○.
 				lines.push(test.pending
-					? `${PREFIX}   ${chalk.yellow('○')} ${chalk.dim(test.title)} ${chalk.yellow('skipped')}`
+					? `${PREFIX}   ${chalk.yellow('○')} ${chalk.dim(test.title)} ${formatSkippedTag(test.skipReason)}`
 					: `${PREFIX}   ${chalk.gray('○')} ${chalk.dim(test.title)}`);
 			}
 		}
