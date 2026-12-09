@@ -251,9 +251,9 @@ Works for extensions (unit + e2e), modules (`chef test module`) and the `default
 Without `--project`, tests follow the projects of `playwright.config.ts`:
 
 - e2e: every project of the config. Browsers run one after another, each in a Playwright process of its own: the projects of one browser run together, so their `dependencies` and `teardown` run once. With no projects in the config, Playwright runs its default project;
-- unit: in the browsers of those projects, and in Chromium, Firefox and WebKit when the config has no projects.
+- unit: in the browsers of those projects. With no projects in the config: in the browser of the config's `use`, and in Chromium, Firefox and WebKit when it sets none.
 
-A project's browser is `use.browserName`, then `use.defaultBrowserType` (set by `devices[...]`), then the project name when it is `chromium`, `firefox` or `webkit`. In e2e, Playwright runs a project with none of these in Chromium.
+chef finds a project's browser the way Playwright does: the project's `use` is laid over the config's `use`, then `browserName` is taken, then `defaultBrowserType` (set by `devices[...]`). So a `browserName` in the config's `use` overrides the project's `devices[...]`. When neither is set, the project name is the browser if it is `chromium`, `firefox` or `webkit`. In e2e, Playwright runs a project with none of these in Chromium.
 
 For e2e `--project` takes a Playwright project name, for unit a browser. A project with `default: false` (Playwright 1.64+) is skipped in both unit and e2e tests: it runs only when you choose it explicitly:
 
