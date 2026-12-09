@@ -1,3 +1,5 @@
+import { compareBrowserVersions, normalizeBrowserVersion } from './browser-version';
+
 import type { BrowserVersions } from './types';
 
 const nameMap: Record<string, keyof BrowserVersions> = {
@@ -8,8 +10,9 @@ const nameMap: Record<string, keyof BrowserVersions> = {
 };
 
 /**
- * Parses browserslist-style target strings (e.g. ["chrome 109", "firefox 115"])
- * into a minimum-version map. Targets for unrecognized browsers are dropped.
+ * Parses browserslist-style target strings (e.g. ["chrome 109", "safari 15.2-15.3"])
+ * into a minimum-version map. A version range counts from its lower bound.
+ * Targets for unrecognized browsers and non-numeric versions ("safari TP") are dropped.
  */
 export function resolveTargetMins(targets: string[]): BrowserVersions
 {
@@ -17,7 +20,7 @@ export function resolveTargetMins(targets: string[]): BrowserVersions
 
 	for (const target of targets)
 	{
-		const match = target.match(/^([a-z_]+)\s+([\d.]+)$/);
+		const match = target.match(/^([a-z_]+)\s+([\d.]+)(?:-[\d.]+)?$/);
 		if (!match)
 		{
 			continue;
@@ -30,8 +33,8 @@ export function resolveTargetMins(targets: string[]): BrowserVersions
 			continue;
 		}
 
-		const version = parseFloat(versionStr);
-		if (mins[browser] === undefined || version < mins[browser])
+		const version = normalizeBrowserVersion(browser, versionStr);
+		if (mins[browser] === undefined || compareBrowserVersions(browser, version, mins[browser]) < 0)
 		{
 			mins[browser] = version;
 		}

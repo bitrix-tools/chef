@@ -1,3 +1,11 @@
+import {
+	compareBrowserVersions,
+	getReleaseOfVersionAdded,
+	isAddedInVersion,
+	isReleased,
+	measureVersionGap,
+} from './browser-version';
+
 import type { BrowserVersions, CompatEntry, RiskInfo, SupportRecord } from './types';
 
 const browserLabels: Record<string, string> = {
@@ -17,25 +25,29 @@ const versionGapMultiplier: Record<string, number> = {
 	safari: 12,
 };
 
-function isBrowserSupported(records: SupportRecord | SupportRecord[], minVersion: number, withPrefixes: boolean): boolean
+function isBrowserSupported(
+	browser: string,
+	records: SupportRecord | SupportRecord[],
+	minVersion: string,
+	withPrefixes: boolean,
+): boolean
 {
 	const list = Array.isArray(records) ? records : [records];
 	const standard = list.find((r) => !r.prefix);
 
 	if (standard)
 	{
-		if (standard.version_added === false)
-		{
-			// Not supported natively — fall through to prefixed fallback check.
-		}
-		else if (typeof standard.version_added === 'string' && parseFloat(standard.version_added) > minVersion)
-		{
-			// Not yet supported natively — fall through to prefixed fallback check.
-		}
-		else
+		const added = standard.version_added;
+		const supportedNatively = typeof added === 'string'
+			? isAddedInVersion(browser, added, minVersion)
+			: added !== false;
+
+		if (supportedNatively)
 		{
 			return true;
 		}
+
+		// Not supported natively in the target — fall through to prefixed fallback check.
 	}
 
 	if (withPrefixes)
@@ -52,7 +64,7 @@ function isBrowserSupported(records: SupportRecord | SupportRecord[], minVersion
 				return true;
 			}
 
-			if (typeof record.version_added === 'string' && parseFloat(record.version_added) <= minVersion)
+			if (typeof record.version_added === 'string' && isAddedInVersion(browser, record.version_added, minVersion))
 			{
 				return true;
 			}
@@ -79,7 +91,7 @@ export function isSupported(entry: CompatEntry | undefined, targetMins: BrowserV
 			continue;
 		}
 
-		if (!isBrowserSupported(browserSupport, minVersion, withPrefixes))
+		if (!isBrowserSupported(browser, browserSupport, minVersion, withPrefixes))
 		{
 			return false;
 		}
@@ -106,7 +118,7 @@ export function getUnsupportedBrowsers(entry: CompatEntry | undefined, targetMin
 			continue;
 		}
 
-		if (isBrowserSupported(browserSupport, minVersion, withPrefixes))
+		if (isBrowserSupported(browser, browserSupport, minVersion, withPrefixes))
 		{
 			continue;
 		}
@@ -115,11 +127,7 @@ export function getUnsupportedBrowsers(entry: CompatEntry | undefined, targetMin
 		const standard = list.find((r) => !r.prefix);
 		const added = standard?.version_added;
 
-		if (added === false)
-		{
-			unsupported.push(`${browserLabels[browser]} ${minVersion}`);
-		}
-		else if (typeof added === 'string' && parseFloat(added) > minVersion)
+		if (typeof added === 'string' && isReleased(added) && !isAddedInVersion(browser, added, minVersion))
 		{
 			unsupported.push(`${browserLabels[browser]} ${minVersion} (available from ${added})`);
 		}
@@ -132,7 +140,7 @@ export function getUnsupportedBrowsers(entry: CompatEntry | undefined, targetMin
 	return unsupported;
 }
 
-function getRequiredVersion(entry: CompatEntry, browser: string, withPrefixes: boolean): number | null
+function getRequiredVersion(entry: CompatEntry, browser: string, withPrefixes: boolean): string | null
 {
 	const records = entry.__compat?.support?.[browser];
 	if (!records)
@@ -143,18 +151,18 @@ function getRequiredVersion(entry: CompatEntry, browser: string, withPrefixes: b
 	const list = Array.isArray(records) ? records : [records];
 	const standard = list.find((r) => !r.prefix);
 
-	if (standard && typeof standard.version_added === 'string')
+	if (standard && typeof standard.version_added === 'string' && isReleased(standard.version_added))
 	{
-		return parseFloat(standard.version_added);
+		return getReleaseOfVersionAdded(standard.version_added);
 	}
 
-	if (standard && standard.version_added === false && withPrefixes)
+	if (standard && !isReleased(standard.version_added) && withPrefixes)
 	{
 		for (const record of list)
 		{
-			if (record.prefix && typeof record.version_added === 'string')
+			if (record.prefix && typeof record.version_added === 'string' && isReleased(record.version_added))
 			{
-				return parseFloat(record.version_added);
+				return getReleaseOfVersionAdded(record.version_added);
 			}
 		}
 	}
@@ -173,8 +181,8 @@ export function calculateRisk(entry: CompatEntry | undefined, targetMins: Browse
 	const unsupportedBrowsers: string[] = [];
 	let maxNormalizedGap = 0;
 	let maxGapBrowser = '';
-	let maxGapMin = 0;
-	let maxGapRequired = 0;
+	let maxGapMin = '';
+	let maxGapRequired = '';
 
 	for (const [browser, minVersion] of Object.entries(targetMins))
 	{
@@ -186,8 +194,8 @@ export function calculateRisk(entry: CompatEntry | undefined, targetMins: Browse
 
 		const list = Array.isArray(browserSupport) ? browserSupport : [browserSupport];
 		const standard = list.find((r) => !r.prefix);
-		const hasNativeSupport = standard && standard.version_added !== false;
-		const hasPrefixedSupport = withPrefixes && list.some((r) => r.prefix && r.version_added !== false);
+		const hasNativeSupport = standard && isReleased(standard.version_added);
+		const hasPrefixedSupport = withPrefixes && list.some((r) => r.prefix && isReleased(r.version_added));
 
 		if (!hasNativeSupport && !hasPrefixedSupport)
 		{
@@ -196,9 +204,9 @@ export function calculateRisk(entry: CompatEntry | undefined, targetMins: Browse
 		}
 
 		const requiredVersion = getRequiredVersion(entry, browser, withPrefixes);
-		if (requiredVersion !== null && requiredVersion > minVersion)
+		if (requiredVersion !== null && compareBrowserVersions(browser, requiredVersion, minVersion) > 0)
 		{
-			const rawGap = requiredVersion - minVersion;
+			const rawGap = measureVersionGap(minVersion, requiredVersion);
 			const gap = rawGap * (versionGapMultiplier[browser] ?? 1);
 			if (gap > maxNormalizedGap)
 			{
@@ -214,7 +222,7 @@ export function calculateRisk(entry: CompatEntry | undefined, targetMins: Browse
 		? unsupportedBrowsers.join(', ')
 		: undefined;
 
-	const gapInfo = maxGapRequired > 0
+	const gapInfo = maxGapRequired !== ''
 		? `${maxGapBrowser} ${maxGapMin} → ${maxGapRequired}`
 		: undefined;
 
