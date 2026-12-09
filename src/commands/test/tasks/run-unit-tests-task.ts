@@ -132,6 +132,13 @@ function createDebugTask(extension: BasePackage, args: Record<string, any>, brow
 	};
 }
 
+// Every project of playwright.config has `default: false`, or --project names no browser:
+// there is nothing to run, which must not read as "no tests collected".
+const NO_BROWSER_PROJECTS_RESULT: TaskResult = {
+	title: 'Unit tests (no browser projects)',
+	status: 'skipped',
+};
+
 export function runUnitTestsTask(extension: BasePackage, args: Record<string, any>): Task
 {
 	const resolveBrowsers = async (): Promise<BrowserType[]> => {
@@ -166,6 +173,11 @@ export function runUnitTestsTask(extension: BasePackage, args: Record<string, an
 				}
 
 				const browsers = await resolveBrowsers();
+				if (browsers.length === 0)
+				{
+					return NO_BROWSER_PROJECTS_RESULT;
+				}
+
 				return createDebugTask(extension, args, browsers).run(onUpdate);
 			},
 		};
@@ -180,6 +192,11 @@ export function runUnitTestsTask(extension: BasePackage, args: Record<string, an
 			}
 
 			const browsers = await resolveBrowsers();
+			if (browsers.length === 0)
+			{
+				return NO_BROWSER_PROJECTS_RESULT;
+			}
+
 			const reporter = createReporter(args.reporter, onUpdate, { showSummary: false });
 
 			// --list: the test set is identical across browsers, so enumerate in just one

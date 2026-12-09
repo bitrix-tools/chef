@@ -336,6 +336,11 @@ async function runUnit(extensionPackage: BasePackage, options: TestOptions): Pro
 	}
 
 	const browsers = await resolveUnitBrowsers(extensionPackage, options);
+	if (browsers.length === 0)
+	{
+		return emptyKind('no browser projects');
+	}
+
 	const merger = createMerger();
 	const allLogs: ConsoleLog[] = [];
 	let durationMs = 0;

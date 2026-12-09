@@ -103,4 +103,17 @@ describe('resolveUnitBrowsers', () => {
 
 		assert.deepEqual(browsers, ['chromium', 'firefox', 'webkit']);
 	});
+
+	it('skips config projects with default: false unless chosen by --project', async () => {
+		fs.writeFileSync(
+			path.join(tmpDir, 'playwright.config.ts'),
+			"export default { projects: [{ name: 'chromium' }, { name: 'firefox', default: false }] };",
+		);
+
+		assert.deepEqual(await resolveUnitBrowsers(fakePackage(), {} as TestOptions), ['chromium']);
+		assert.deepEqual(
+			await resolveUnitBrowsers(fakePackage(), { project: 'firefox' } as TestOptions),
+			['firefox'],
+		);
+	});
 });

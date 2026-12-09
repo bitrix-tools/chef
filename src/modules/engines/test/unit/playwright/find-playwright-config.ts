@@ -70,9 +70,17 @@ export function getBrowsersFromConfig(config: PlaywrightTestConfig | null): Brow
 		return DEFAULT_BROWSERS;
 	}
 
+	// A project with `default: false` runs only when chosen by --project. An explicit choice
+	// never reaches here: callers take browsers from --project themselves.
+	const defaultProjects = config.projects.filter((project) => project.default !== false);
+	if (defaultProjects.length === 0)
+	{
+		return [];
+	}
+
 	const browsers = new Set<BrowserType>();
 
-	for (const project of config.projects)
+	for (const project of defaultProjects)
 	{
 		const browserType = (project as any).use?.defaultBrowserType
 			?? KNOWN_BROWSERS[project.name as string];

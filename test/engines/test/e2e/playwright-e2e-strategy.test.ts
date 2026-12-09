@@ -220,4 +220,37 @@ describe('PlaywrightE2EStrategy error surfacing', function () {
 		assert.deepEqual(listed.map((t) => t.title), ['первый', 'второй']);
 		assert.deepEqual(listed[0].suite, ['Группа']);
 	});
+
+	describe('projects with default: false', () => {
+		beforeEach(() => {
+			fs.writeFileSync(
+				path.join(tmpDir, 'playwright.config.ts'),
+				"export default { testDir: './tests', projects: ["
+				+ "{ name: 'chromium', use: { defaultBrowserType: 'chromium' } }, "
+				+ "{ name: 'firefox', use: { defaultBrowserType: 'firefox' }, default: false }"
+				+ '] };',
+			);
+			fs.writeFileSync(
+				path.join(testsDir, 'projects.spec.ts'),
+				"import { test } from '@playwright/test';\n"
+				+ "test('единственный', async () => {});\n",
+			);
+		});
+
+		it('skips them when no project is chosen', async () => {
+			const result = await new PlaywrightE2EStrategy().run({ ...options(), listOnly: true });
+
+			assert.isEmpty(result.errors);
+			const listed = result.report.filter((token) => token.id === 'TEST_LISTED');
+			assert.deepEqual(listed.map((token) => token.browser), ['Chromium']);
+		});
+
+		it('runs them when chosen explicitly', async () => {
+			const result = await new PlaywrightE2EStrategy().run({ ...options(), project: 'firefox', listOnly: true });
+
+			assert.isEmpty(result.errors);
+			const listed = result.report.filter((token) => token.id === 'TEST_LISTED');
+			assert.deepEqual(listed.map((token) => token.browser), ['Firefox']);
+		});
+	});
 });

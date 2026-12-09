@@ -5,7 +5,7 @@ import * as os from 'node:os';
 import { describe, it, beforeEach, afterEach } from 'mocha';
 import { assert } from 'chai';
 
-import { findPlaywrightConfig } from '../../../../../src/modules/engines/test/unit/playwright/find-playwright-config';
+import { findPlaywrightConfig, getBrowsersFromConfig } from '../../../../../src/modules/engines/test/unit/playwright/find-playwright-config';
 
 describe('findPlaywrightConfig', () => {
 	let tmpDir: string;
@@ -90,5 +90,68 @@ describe('findPlaywrightConfig', () => {
 
 		assert.isNotNull(thrown, 'a broken config should throw');
 		assert.include(thrown!.message, configPath, 'error message should name the config path');
+	});
+});
+
+describe('getBrowsersFromConfig', () => {
+	it('should return every browser when the config has no projects', () => {
+		assert.deepEqual(getBrowsersFromConfig(null), ['chromium', 'firefox', 'webkit']);
+		assert.deepEqual(getBrowsersFromConfig({}), ['chromium', 'firefox', 'webkit']);
+	});
+
+	it('should take browsers from project names and defaultBrowserType', () => {
+		const browsers = getBrowsersFromConfig({
+			projects: [
+				{ name: 'chromium' },
+				{ name: 'Desktop Safari', use: { defaultBrowserType: 'webkit' } },
+			],
+		});
+
+		assert.deepEqual(browsers, ['chromium', 'webkit']);
+	});
+
+	it('should skip projects with default: false', () => {
+		const browsers = getBrowsersFromConfig({
+			projects: [
+				{ name: 'chromium' },
+				{ name: 'firefox', default: false },
+				{ name: 'Desktop Safari', use: { defaultBrowserType: 'webkit' }, default: false },
+			],
+		});
+
+		assert.deepEqual(browsers, ['chromium']);
+	});
+
+	it('should keep projects with default: true', () => {
+		const browsers = getBrowsersFromConfig({
+			projects: [
+				{ name: 'chromium', default: true },
+				{ name: 'firefox' },
+			],
+		});
+
+		assert.deepEqual(browsers, ['chromium', 'firefox']);
+	});
+
+	it('should keep a browser that a default project uses next to a disabled one', () => {
+		const browsers = getBrowsersFromConfig({
+			projects: [
+				{ name: 'chromium' },
+				{ name: 'slow', use: { defaultBrowserType: 'chromium' }, default: false },
+			],
+		});
+
+		assert.deepEqual(browsers, ['chromium']);
+	});
+
+	it('should return no browsers when every project has default: false', () => {
+		const browsers = getBrowsersFromConfig({
+			projects: [
+				{ name: 'chromium', default: false },
+				{ name: 'firefox', default: false },
+			],
+		});
+
+		assert.deepEqual(browsers, []);
 	});
 });
