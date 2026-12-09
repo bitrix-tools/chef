@@ -108,6 +108,8 @@ chef test 'ui.*' --reporter json \
 
 Только для `chef test`. Вместо JSON печатает сервисные сообщения TeamCity (`##teamcity[testStarted ...]`). Используется в CI на TeamCity.
 
+Пропущенный тест приходит как `testIgnored`; в `message` — причина из `test.skip('причина')`, а если её нет — `skipped`.
+
 ```bash
 chef test main.core --reporter teamcity
 ```

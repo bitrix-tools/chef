@@ -109,6 +109,14 @@ Tests that passed only after a retry (Playwright's retry) are flagged as flaky:
      ✓ opens the dialog  (passed on attempt 2)   [Chromium ✓]
 ```
 
+A skipped e2e test shows the reason from `test.skip('reason')`, `test.skip(condition, 'reason')`
+or `test.fixme(...)` next to `skipped`. Unit tests have no reason: Mocha's `it.skip` and
+`this.skip()` do not take one.
+
+```
+     ○ opens the dialog skipped — needs a stand with a portal
+```
+
 The final summary counts flaky tests separately — after the total, because they are already
 counted in `passed` and are not a fourth category:
 
