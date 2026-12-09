@@ -1,9 +1,10 @@
+/** Minimum target version of each browser, as a release version of browser-compat-data ("109", "16.4"). */
 export interface BrowserVersions
 {
-	chrome?: number;
-	edge?: number;
-	firefox?: number;
-	safari?: number;
+	chrome?: string;
+	edge?: string;
+	firefox?: string;
+	safari?: string;
 }
 
 export interface SupportRecord
@@ -30,7 +31,14 @@ export interface CompatEntry
 	};
 }
 
+export interface BrowserRelease
+{
+	/** Position of the release in the browser's release history, for ordering versions. */
+	index?: number;
+}
+
 export type BcdData = {
+	browsers: Record<string, { releases: Record<string, BrowserRelease> }>;
 	javascript: {
 		builtins: Record<string, any>;
 		operators: Record<string, any>;
