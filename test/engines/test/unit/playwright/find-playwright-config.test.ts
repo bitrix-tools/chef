@@ -5,7 +5,7 @@ import * as os from 'node:os';
 import { describe, it, beforeEach, afterEach } from 'mocha';
 import { assert } from 'chai';
 
-import { findPlaywrightConfig, getBrowsersFromConfig } from '../../../../../src/modules/engines/test/unit/playwright/find-playwright-config';
+import { findPlaywrightConfig, getBrowsersFromConfig, getDefaultProjectsByBrowser } from '../../../../../src/modules/engines/test/unit/playwright/find-playwright-config';
 
 describe('findPlaywrightConfig', () => {
 	let tmpDir: string;
@@ -110,6 +110,16 @@ describe('getBrowsersFromConfig', () => {
 		assert.deepEqual(browsers, ['chromium', 'webkit']);
 	});
 
+	it('should prefer browserName over defaultBrowserType and the project name', () => {
+		const browsers = getBrowsersFromConfig({
+			projects: [
+				{ name: 'chromium', use: { defaultBrowserType: 'webkit', browserName: 'firefox' } },
+			],
+		});
+
+		assert.deepEqual(browsers, ['firefox']);
+	});
+
 	it('should skip projects with default: false', () => {
 		const browsers = getBrowsersFromConfig({
 			projects: [
@@ -153,5 +163,56 @@ describe('getBrowsersFromConfig', () => {
 		});
 
 		assert.deepEqual(browsers, []);
+	});
+});
+
+describe('getDefaultProjectsByBrowser', () => {
+	it('should group project names by the browser they run in, in config order', () => {
+		const groups = getDefaultProjectsByBrowser({
+			projects: [
+				{ name: 'Desktop Chrome', use: { defaultBrowserType: 'chromium' } },
+				{ name: 'firefox' },
+				{ name: 'Mobile Chrome', use: { defaultBrowserType: 'chromium' } },
+				{ name: 'Safari', use: { browserName: 'webkit' } },
+			],
+		});
+
+		assert.deepEqual(groups, [
+			{ browser: 'chromium', projects: ['Desktop Chrome', 'Mobile Chrome'] },
+			{ browser: 'firefox', projects: ['firefox'] },
+			{ browser: 'webkit', projects: ['Safari'] },
+		]);
+	});
+
+	it('should put a project without browser settings into Chromium, as Playwright runs it', () => {
+		const groups = getDefaultProjectsByBrowser({
+			projects: [
+				{ name: 'setup' },
+				{ name: 'firefox' },
+			],
+		});
+
+		assert.deepEqual(groups, [
+			{ browser: 'chromium', projects: ['setup'] },
+			{ browser: 'firefox', projects: ['firefox'] },
+		]);
+	});
+
+	it('should skip projects with default: false', () => {
+		const groups = getDefaultProjectsByBrowser({
+			projects: [
+				{ name: 'chromium' },
+				{ name: 'slow', use: { defaultBrowserType: 'chromium' }, default: false },
+				{ name: 'firefox', default: false },
+			],
+		});
+
+		assert.deepEqual(groups, [{ browser: 'chromium', projects: ['chromium'] }]);
+	});
+
+	it('should return no groups when the projects cannot be chosen by name', () => {
+		assert.deepEqual(getDefaultProjectsByBrowser({}), []);
+		assert.deepEqual(getDefaultProjectsByBrowser({ projects: [{ name: 'chromium' }, { use: {} }] }), []);
+		assert.deepEqual(getDefaultProjectsByBrowser({ projects: [{ name: 'chromium', default: false }] }), []);
 	});
 });
