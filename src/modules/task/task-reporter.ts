@@ -336,8 +336,7 @@ export class TaskReporter
 
 			console.log('');
 			const codePrefix = error.code ? colorFn(`[${error.code}]`) + ' ' : '';
-			const shortMessage = error.message.replace(/^.*?\(\d+:\d+\):\s*/, '');
-			console.log(`${this.#detailPrefix}${codePrefix}${shortMessage}`);
+			console.log(`${this.#detailPrefix}${codePrefix}${error.message}`);
 
 			const errorLines = formatError({ ...error, severity, message: '' }, this.#detailPrefix);
 			if (errorLines.length > 0)

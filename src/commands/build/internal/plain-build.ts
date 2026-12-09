@@ -36,7 +36,7 @@ export function plainBuild(extension: BasePackage, args: Record<string, any>): P
 						type: 'error' as const,
 						severity: 'error' as const,
 						code: error.code,
-						message: normalizeMessagePaths(error.message).replace(/^\[plugin [^\]]+\]\s*/, '').replaceAll(pathPrefix, ''),
+						message: normalizeMessagePaths(error.message).replaceAll(pathPrefix, ''),
 						details: error.details,
 						frame: error.frame,
 						loc: error.loc?.file
@@ -49,7 +49,7 @@ export function plainBuild(extension: BasePackage, args: Record<string, any>): P
 						type: 'error' as const,
 						severity: 'warning' as const,
 						code: warning.code,
-						message: normalizeMessagePaths(warning.message).replace(/^\[plugin [^\]]+\]\s*/, '').replaceAll(pathPrefix, ''),
+						message: normalizeMessagePaths(warning.message).replaceAll(pathPrefix, ''),
 						details: warning.details,
 						frame: warning.frame,
 						loc: warning.loc?.file
@@ -94,7 +94,7 @@ export function plainBuild(extension: BasePackage, args: Record<string, any>): P
 						type: 'error',
 						severity: 'warning',
 						code: warning.code,
-						message: normalizeMessagePaths(warning.message).replace(/^\[plugin [^\]]+\]\s*/, '').replaceAll(pathPrefix, ''),
+						message: normalizeMessagePaths(warning.message).replaceAll(pathPrefix, ''),
 						details: warning.details,
 						frame: warning.frame,
 						loc: warning.loc?.file
