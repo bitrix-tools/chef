@@ -217,7 +217,26 @@ In `--debug` mode, source maps are enabled and DevTools are opened — you can s
 chef test vendor.my-extension --list
 ```
 
-Tests are grouped by describe block, with deferred ones (`skip`/`fixme`) marked. A `Summary` at the end breaks the counts down per kind — unit and e2e separately (a module has e2e only) — with the number of tests and how many run / are skipped:
+Tests are grouped by describe block. Deferred ones (`skip`/`fixme`) are marked `skipped`, and an e2e test also shows its reason when it is known before the run:
+
+```
+   Sharing
+     ○ opens the dialog
+     ○ closes on Escape skipped — needs a stand with a portal
+```
+
+The list is built without running the tests, so it shows only the skips Playwright works out while loading the file:
+
+| How the test is skipped | In the list |
+|-------------------------|-------------|
+| `test.skip('title', () => {...})`, `test.fixme('title', ...)` | `skipped`, without a reason — this call takes none |
+| `test.skip(condition, 'reason')` or `test.skip()` in a `describe` body | `skipped` with the reason, when the condition is true at load time (e.g. `process.env.CI`) |
+| `test.skip('reason')`, `test.skip(condition, 'reason')` in the test body | a regular test: the condition is evaluated only when the test runs |
+| `test.skip(({ browserName }) => ..., 'reason')` in a `describe` | a regular test: the callback is called only when the test runs |
+
+Skips from the last two rows and their reasons show up in the run results. In unit tests `it.skip` and `describe.skip` are marked `skipped` without a reason — Mocha takes none — and `this.skip()` in a test body acts only when the test runs.
+
+A `Summary` at the end breaks the counts down per kind — unit and e2e separately (a module has e2e only) — with the number of tests and how many run / are skipped:
 
 ```
   Summary
