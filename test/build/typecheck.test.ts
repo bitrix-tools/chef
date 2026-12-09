@@ -26,6 +26,24 @@ describe('checkTypes', () => {
 		assert.include(result.errors[0].message, 'TS2322');
 	});
 
+	it('should put every chained message on its own line, indented by its depth', async () => {
+		const extensionPath = path.join(fixturesPath, 'ts-message-chain');
+
+		const result = await checkTypes({ packageRoot: extensionPath });
+
+		assert.lengthOf(result.errors, 1);
+		assert.equal(
+			result.errors[0].message,
+			[
+				"TS2322 Type '(value: { id: string; }) => void' is not assignable to type '(value: { id: number; }) => void'.",
+				"  Types of parameters 'value' and 'value' are incompatible.",
+				"    Type '{ id: number; }' is not assignable to type '{ id: string; }'.",
+				"      Types of property 'id' are incompatible.",
+				"        Type 'number' is not assignable to type 'string'.",
+			].join('\n'),
+		);
+	});
+
 	it('should filter errors by file', async () => {
 		const extensionPath = path.join(fixturesPath, 'ts-multi-file');
 

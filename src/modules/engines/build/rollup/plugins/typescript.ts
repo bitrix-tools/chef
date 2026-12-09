@@ -2,6 +2,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 
 import { createFilter } from '@rollup/pluginutils';
+import { flattenDiagnosticMessage } from 'typescript/sync';
 
 import type { Plugin, TransformPluginContext } from 'rollup';
 import type { CompilerOptions, Diagnostic, RawCompilerOptions } from 'typescript/sync';
@@ -10,7 +11,7 @@ import type { BuildDiagnostic } from '../../build-types';
 import { CF } from '../../../../../diagnostics/diagnostic-codes';
 import { createPathFilter } from '../../../../../utils/create-path-filter';
 import { normalizePath } from '../../../../../utils/path/normalize';
-import { flattenDiagnosticText, getTypeScriptApi } from '../../../../../utils/typescript-api';
+import { getTypeScriptApi } from '../../../../../utils/typescript-api';
 
 export interface TypeScriptPluginOptions
 {
@@ -325,7 +326,7 @@ function reportSyntaxError(
 
 	const { line, character } = syntaxError.startPosition;
 	context.error(
-		{ message: `TS${syntaxError.code} ${flattenDiagnosticText(syntaxError)}`, pluginCode: CF.SYNTAX_ERROR },
+		{ message: `TS${syntaxError.code} ${flattenDiagnosticMessage(syntaxError, '\n')}`, pluginCode: CF.SYNTAX_ERROR },
 		{ line: line + 1, column: character },
 	);
 }
@@ -451,7 +452,7 @@ function isGlobalObjectMember(diagnostic: Diagnostic, name: string): boolean
 function diagnosticsToErrors(diagnostics: Diagnostic[]): BuildDiagnostic[]
 {
 	return diagnostics.map((diagnostic) => {
-		const message = `TS${diagnostic.code} ${flattenDiagnosticText(diagnostic)}`;
+		const message = `TS${diagnostic.code} ${flattenDiagnosticMessage(diagnostic, '\n')}`;
 
 		if (!diagnostic.fileName || !diagnostic.startPosition)
 		{

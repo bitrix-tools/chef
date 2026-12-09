@@ -1,4 +1,4 @@
-import { flattenDiagnosticText, getTypeScriptApi } from '../../src/utils/typescript-api';
+import { getTypeScriptApi } from '../../src/utils/typescript-api';
 
 /**
  * Semantic errors of a strict program built from `rootFiles`. Used to check that a generated
@@ -7,7 +7,7 @@ import { flattenDiagnosticText, getTypeScriptApi } from '../../src/utils/typescr
 export async function getSemanticErrors(rootFiles: string[]): Promise<string[]>
 {
 	const api = await getTypeScriptApi();
-	const { ModuleKind } = await import('typescript/sync');
+	const { ModuleKind, flattenDiagnosticMessage } = await import('typescript/sync');
 	const { ScriptTarget } = await import('typescript/ast');
 
 	const program = api.createProgram(rootFiles, {
@@ -20,7 +20,7 @@ export async function getSemanticErrors(rootFiles: string[]): Promise<string[]>
 
 	try
 	{
-		return program.getSemanticDiagnostics().map((diagnostic) => flattenDiagnosticText(diagnostic));
+		return program.getSemanticDiagnostics().map((diagnostic) => flattenDiagnosticMessage(diagnostic, '\n'));
 	}
 	finally
 	{

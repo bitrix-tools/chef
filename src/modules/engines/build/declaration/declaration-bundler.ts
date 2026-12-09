@@ -18,7 +18,7 @@ import type {
 
 import { PackageResolver } from '../../../packages/package-resolver';
 import { createPackageName } from '../../../../utils/package/create-package-name';
-import { flattenDiagnosticText, getTypeScriptApi } from '../../../../utils/typescript-api';
+import { getTypeScriptApi } from '../../../../utils/typescript-api';
 
 /**
  * AST helpers, compiler enums and filesystem helpers of the TypeScript API in one namespace.
@@ -3356,7 +3356,7 @@ function collectOwnDiagnostics(
 		if (!ownSourceFiles.has(path.normalize(fileName))) continue;
 
 		const { line, character } = diagnostic.startPosition ?? { line: 0, character: 0 };
-		const message = flattenDiagnosticText(diagnostic);
+		const message = tsModule.flattenDiagnosticMessage(diagnostic, '\n');
 		const severity = diagnostic.category === tsModule.DiagnosticCategory.Error ? 'error' : 'warning';
 
 		const key = `${fileName}:${line}:${character}:${diagnostic.code}:${message}`;
