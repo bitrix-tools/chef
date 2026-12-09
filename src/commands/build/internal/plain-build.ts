@@ -6,7 +6,7 @@ import { TaskRunner } from '../../../modules/task/task-runner';
 import { formatSizeWithDelta } from '../../../utils/format-size';
 import { getFileSize } from '../../../utils/get-file-size';
 import { rebuildTask } from '../tasks/rebuild-task';
-import { normalizePath, normalizeMessagePaths } from '../../../utils/path/normalize';
+import { shortenExtensionPaths } from '../../../utils/path/shorten-extension-paths';
 
 import type { BasePackage } from '../../../modules/packages/base-package';
 import type { Task, TaskResult, TaskDetail, TaskGroupResult } from '../../../modules/task/task-types';
@@ -27,7 +27,6 @@ export function plainBuild(extension: BasePackage, args: Record<string, any>): P
 
 			const root = extension.getPath();
 			const relativeRoot = path.relative(process.cwd(), root);
-			const pathPrefix = relativeRoot ? normalizePath(relativeRoot) + '/' : '';
 
 			if (result.errors.length > 0)
 			{
@@ -36,7 +35,7 @@ export function plainBuild(extension: BasePackage, args: Record<string, any>): P
 						type: 'error' as const,
 						severity: 'error' as const,
 						code: error.code,
-						message: normalizeMessagePaths(error.message).replaceAll(pathPrefix, ''),
+						message: shortenExtensionPaths(error.message, relativeRoot),
 						details: error.details,
 						frame: error.frame,
 						loc: error.loc?.file
@@ -49,7 +48,7 @@ export function plainBuild(extension: BasePackage, args: Record<string, any>): P
 						type: 'error' as const,
 						severity: 'warning' as const,
 						code: warning.code,
-						message: normalizeMessagePaths(warning.message).replaceAll(pathPrefix, ''),
+						message: shortenExtensionPaths(warning.message, relativeRoot),
 						details: warning.details,
 						frame: warning.frame,
 						loc: warning.loc?.file
@@ -94,7 +93,7 @@ export function plainBuild(extension: BasePackage, args: Record<string, any>): P
 						type: 'error',
 						severity: 'warning',
 						code: warning.code,
-						message: normalizeMessagePaths(warning.message).replaceAll(pathPrefix, ''),
+						message: shortenExtensionPaths(warning.message, relativeRoot),
 						details: warning.details,
 						frame: warning.frame,
 						loc: warning.loc?.file
