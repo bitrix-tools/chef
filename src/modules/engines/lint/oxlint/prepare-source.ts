@@ -23,9 +23,29 @@ export type PreparedSource =
 
 const JS_EXTENSIONS = new Set(['.js', '.mjs', '.jsx']);
 const TS_EXTENSIONS = new Set(['.ts', '.mts', '.cts', '.tsx']);
-const FLOW_MAYBE_TYPE = "'?' at the start of a type";
 
-type ParseError = { message: string; labels?: Array<{ start: number; end: number }> };
+type ParseError = {
+	message: string;
+	labels?: Array<{ start: number; end: number }>;
+	code?: { scope: string | null; name: string | null } | null;
+};
+
+// The TypeScript diagnostic number of an error: TS1093 comes as { scope: 'TS', name: '1093' }.
+function typeScriptCode(error: ParseError): string | null
+{
+	return error.code?.scope === 'TS' ? error.code.name : null;
+}
+
+// "'?' at the start of a type is not valid TypeScript syntax." The same code stands for
+// '!' at the start of a type, so the character itself tells a Flow maybe type.
+const FLOW_MAYBE_TYPE = '17020';
+
+function isFlowMaybeType(error: ParseError, text: string): boolean
+{
+	const start = error.labels?.[0]?.start;
+
+	return typeScriptCode(error) === FLOW_MAYBE_TYPE && start !== undefined && text[start] === '?';
+}
 
 function parse(fileName: string, text: string, lang: 'js' | 'ts')
 {
@@ -140,13 +160,18 @@ type FixedTypeScript = { text: string; changed: number[]; program: unknown };
 
 // TypeScript rejects these in Flow code whose syntax it reads well: the parts they name
 // are blanked out. oxlint lints no file with such an error.
-const FLOW_SEMANTIC_ERRORS = [
-	'Type annotation cannot appear on a constructor declaration',
-	"A 'set' accessor cannot have a return type annotation",
-	"The left-hand side of a 'for...of' statement cannot use a type annotation",
-	"The left-hand side of a 'for...in' statement cannot use a type annotation",
-	'A required parameter cannot follow an optional parameter',
-];
+const FLOW_SEMANTIC_ERRORS = new Set([
+	// Type annotation cannot appear on a constructor declaration.
+	'1093',
+	// A 'set' accessor cannot have a return type annotation.
+	'1095',
+	// The left-hand side of a 'for...of' statement cannot use a type annotation.
+	'2483',
+	// The left-hand side of a 'for...in' statement cannot use a type annotation.
+	'2404',
+	// A required parameter cannot follow an optional parameter.
+	'1016',
+]);
 
 const FUNCTION_NODES = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression']);
 
@@ -268,12 +293,12 @@ function fixForTypeScript(fileName: string, source: string, flow: boolean): Fixe
 		let semantic = false;
 		for (const error of errors)
 		{
-			const start = error.labels?.[0]?.start;
-			if (pass < 4 && error.message.startsWith(FLOW_MAYBE_TYPE) && start !== undefined && text[start] === '?')
+			if (pass < 4 && isFlowMaybeType(error, text))
 			{
+				const start = error.labels[0].start;
 				ranges.push([start, start + 1]);
 			}
-			else if (pass < 4 && flow && FLOW_SEMANTIC_ERRORS.some((message) => error.message.startsWith(message)))
+			else if (pass < 4 && flow && FLOW_SEMANTIC_ERRORS.has(typeScriptCode(error)))
 			{
 				semantic = true;
 			}
@@ -333,7 +358,7 @@ export function prepareSource(filePath: string, text: string): PreparedSource
 	if (TS_EXTENSIONS.has(extension))
 	{
 		const errors = parseErrors(filePath, text, 'ts');
-		if (errors.length === 0 || !errors.every((error) => error.message.startsWith(FLOW_MAYBE_TYPE)))
+		if (errors.length === 0 || !errors.every((error) => isFlowMaybeType(error, text)))
 		{
 			return { kind: 'native' };
 		}

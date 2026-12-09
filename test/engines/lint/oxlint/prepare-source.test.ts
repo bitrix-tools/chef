@@ -120,6 +120,41 @@ describe('prepareSource', () => {
 		].join('\n'));
 	});
 
+	// one case per TypeScript error code that is recognized as a Flow annotation
+	const flowSemanticCases = [
+		['TS1093, constructor return type', 'class A { constructor(): void {} }\n', 'class A { constructor()       {} }\n'],
+		['TS1095, setter return type', 'class A { set a(v: string): void {} }\n', 'class A { set a(v: string)       {} }\n'],
+		['TS2483, for...of variable type', 'for (const a: string of []) {}\n', 'for (const a         of []) {}\n'],
+		['TS2404, for...in variable type', 'for (const a: string in {}) {}\n', 'for (const a         in {}) {}\n'],
+		['TS1016, optional parameter before a required one', 'function f(a?: string, b: number) {}\n', 'function f(a : string, b: number) {}\n'],
+	];
+
+	for (const [name, text, expected] of flowSemanticCases)
+	{
+		it(`blanks the Flow annotation behind ${name}`, () => {
+			const prepared = prepareSource('/a/b.js', text);
+
+			assert.equal(prepared.kind, 'flow-as-ts');
+			assert.equal(prepared.kind === 'flow-as-ts' && prepared.text, expected);
+		});
+	}
+
+	it('leaves these annotations in TypeScript files to oxlint', () => {
+		assert.deepEqual(prepareSource('/a/b.ts', 'class A { constructor(): void {} }\n'), { kind: 'native' });
+	});
+
+	it('fixes Flow maybe types nested in each other', () => {
+		const text = 'let a: ?Array<?string> = null;\n';
+		const prepared = prepareSource('/a/b.js', text);
+
+		assert.equal(prepared.kind, 'flow-as-ts');
+		assert.equal(prepared.kind === 'flow-as-ts' && prepared.text, text.replaceAll('?', ' '));
+	});
+
+	it('does not take ! at the start of a type for a Flow maybe type', () => {
+		assert.deepEqual(prepareSource('/a/b.ts', 'let a: !string = null;\n'), { kind: 'native' });
+	});
+
 	it('names the TypeScript copy of a Flow file *.js.ts', () => {
 		assert.equal(shadowName('x/b.js', { kind: 'flow-as-ts', text: '', changed: [], typeRanges: [] }), 'x/b.js.ts');
 		assert.equal(shadowName('x/b.js', { kind: 'stripped', text: '', changed: [] }), 'x/b.js');
