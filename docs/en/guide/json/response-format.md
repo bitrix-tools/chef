@@ -90,7 +90,7 @@ Command-specific extras:
 ```ts
 type JsonErrorPayload = {
   code: string;          // CF code or linter rule id
-  message: string;
+  message: string;       // text without the plugin name and the path with position: those are in file, line, column
   file?: string;         // absolute path when location is known
   line?: number;
   column?: number;
