@@ -1,4 +1,4 @@
-import type { API, Diagnostic } from 'typescript/sync';
+import type { API } from 'typescript/sync';
 
 let apiPromise: Promise<API> | null = null;
 
@@ -14,18 +14,4 @@ export function getTypeScriptApi(): Promise<API>
 	});
 
 	return apiPromise;
-}
-
-/**
- * Joins a diagnostic with its message chain into one text: every chained message goes
- * on its own line, indented by its depth in the chain.
- */
-export function flattenDiagnosticText(diagnostic: Diagnostic, indentLevel = 0): string
-{
-	const prefix = indentLevel > 0 ? `\n${'  '.repeat(indentLevel)}` : '';
-	const chained = (diagnostic.messageChain ?? []).map((child) => {
-		return flattenDiagnosticText(child, indentLevel + 1);
-	});
-
-	return prefix + diagnostic.text + chained.join('');
 }
