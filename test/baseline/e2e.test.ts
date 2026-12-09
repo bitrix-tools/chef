@@ -133,6 +133,22 @@ describe('baseline / e2e', () => {
 		});
 	});
 
+	describe('chef baseline', () => {
+		it('shows a ranged version of web-features as a version, not as missing data', async () => {
+			const result = await runChef(['baseline', 'paint-order', '-p', extDir(tmp)], { cwd: tmp });
+
+			assert.match(result.output, /Firefox\s+requires ≤66, target 115/, result.output);
+			assert.match(result.output, /Chrome\s+requires 123, target 109/, result.output);
+			assert.notInclude(result.output, 'no data');
+		});
+
+		it('compares Babel versions of a syntax feature with the targets', async () => {
+			const result = await runChef(['baseline', 'class-syntax', '-p', extDir(tmp)], { cwd: tmp });
+
+			assert.match(result.output, /Safari\s+requires 16\.4, target 16\.4/, result.output);
+		});
+	});
+
 	describe('chef build with baseline enabled in bundle.config', () => {
 		it('emits baseline warnings during build when baseline:true is set', async () => {
 			// Switch bundle.config to enable baseline checking for the build.

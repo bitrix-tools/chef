@@ -8,6 +8,8 @@ import { Command } from 'commander';
 import { createPathOption } from '../../shared/options/path-option';
 import { warnIfBrowserDataIsOutdated } from '../../utils/browser-data-age';
 import { resolveTargets } from '../../modules/packages/resolve-targets';
+import { compareBrowserVersions, isAddedInVersion } from '../../modules/baseline/browser-version';
+import { resolveTargetMins as parseTargetMins } from '../../modules/baseline/targets';
 import { ChefError } from '../../diagnostics/chef-error';
 import { formatError } from '../../diagnostics/format-error';
 
@@ -18,37 +20,20 @@ const browserLabels: Record<string, string> = {
 	safari: 'Safari',
 };
 
-function resolveTargetMins(cwd: string): Record<string, number>
+function resolveTargetMins(cwd: string): Record<string, string>
 {
 	warnIfBrowserDataIsOutdated();
 
-	const resolved = resolveTargetsOrExit(cwd);
-	const nameMap: Record<string, string> = {
-		chrome: 'chrome',
-		edge: 'edge',
-		firefox: 'firefox',
-		safari: 'safari',
-	};
+	return { ...parseTargetMins(resolveTargetsOrExit(cwd)) };
+}
 
-	const mins: Record<string, number> = {};
-
-	for (const entry of resolved)
-	{
-		const [name, version] = entry.split(' ');
-		const browser = nameMap[name];
-		if (!browser)
-		{
-			continue;
-		}
-
-		const ver = parseFloat(version);
-		if (!mins[browser] || ver < mins[browser])
-		{
-			mins[browser] = ver;
-		}
-	}
-
-	return mins;
+/**
+ * Checks whether the minimum target version of a browser has a feature that is available from
+ * the required version. The required version may be ranged ("≤80" — in 80 or earlier).
+ */
+function isAvailableInTarget(browser: string, required: string, target: string | undefined): boolean
+{
+	return target !== undefined && isAddedInVersion(browser, required, target);
 }
 
 function resolveTargetsOrExit(cwd: string): string[]
@@ -316,7 +301,7 @@ type FeatureStatus = 'supported' | 'transpiled' | 'unsupported';
 
 const coreBrowsers = ['chrome', 'edge', 'firefox', 'safari'] as const;
 
-function getFeatureStatus(feat: any, targetMins: Record<string, number>): FeatureStatus
+function getFeatureStatus(feat: any, targetMins: Record<string, string>): FeatureStatus
 {
 	const support = feat.status?.support ?? {};
 	const jsFeature = isJavaScriptFeature(feat);
@@ -324,11 +309,9 @@ function getFeatureStatus(feat: any, targetMins: Record<string, number>): Featur
 	const babelVersions = babelSyntax ? getBabelAnalysis(feat)?.maxVersions : null;
 
 	const nativeSupported = coreBrowsers.every((b) => {
-		const required = babelVersions?.[b]
-			?? parseFloat(support[b] ?? '0');
-		const target = targetMins[b] ?? 0;
+		const required: string | undefined = babelVersions?.[b] ?? support[b];
 
-		return !required || target >= required;
+		return !required || isAvailableInTarget(b, required, targetMins[b]);
 	});
 
 	if (nativeSupported)
@@ -401,7 +384,7 @@ function getRawCategory(compat: string[]): string
 
 const categoryOrder = ['JavaScript', 'CSS', 'API', 'HTML', 'Other'];
 
-function showFeatureList(features: Record<string, any>, targetMins: Record<string, number>): void
+function showFeatureList(features: Record<string, any>, targetMins: Record<string, string>): void
 {
 	const groups: Map<string, Array<{ id: string; status: FeatureStatus; compat: string[] }>> = new Map();
 	let supportedCount = 0;
@@ -608,13 +591,13 @@ function isCssFeature(feature: any): boolean
 interface BabelTransformInfo
 {
 	plugin: string;
-	versions: Record<string, number>;
+	versions: Record<string, string>;
 	compatEntry: string | null;
 }
 
 interface BabelAnalysis
 {
-	maxVersions: Record<string, number>;
+	maxVersions: Record<string, string>;
 	transforms: BabelTransformInfo[];
 }
 
@@ -682,7 +665,7 @@ function getBabelAnalysis(feature: any): BabelAnalysis | null
 		return null;
 	}
 
-	const maxVersions: Record<string, number> = {};
+	const maxVersions: Record<string, string> = {};
 	const transforms: BabelTransformInfo[] = [];
 
 	for (const [pluginName, compatEntry] of pluginToCompat)
@@ -693,27 +676,35 @@ function getBabelAnalysis(feature: any): BabelAnalysis | null
 			continue;
 		}
 
-		const versions: Record<string, number> = {};
+		const versions: Record<string, string> = {};
 		for (const browser of coreBrowsers)
 		{
-			const ver = parseFloat(data[browser] ?? '0');
-			if (ver > 0)
+			const version = data[browser];
+			if (!version)
 			{
-				versions[browser] = ver;
+				continue;
 			}
 
-			if (ver > (maxVersions[browser] ?? 0))
+			versions[browser] = version;
+
+			const max = maxVersions[browser];
+			if (max === undefined || compareBrowserVersions(browser, version, max) > 0)
 			{
-				maxVersions[browser] = ver;
+				maxVersions[browser] = version;
 			}
 		}
 
 		transforms.push({ plugin: pluginName, versions, compatEntry });
 	}
 
+	// Rough order across browsers: transforms that need newer browsers go first.
+	const largestVersionNumber = (transform: BabelTransformInfo) => Math.max(
+		...Object.values(transform.versions).map((version) => Number.parseFloat(version)),
+	);
+
 	transforms.sort((a, b) => {
-		const maxA = Math.max(...Object.values(a.versions));
-		const maxB = Math.max(...Object.values(b.versions));
+		const maxA = largestVersionNumber(a);
+		const maxB = largestVersionNumber(b);
 
 		return maxB - maxA;
 	});
@@ -772,9 +763,8 @@ function showFeatureDetails(featureId: string, feature: any, pathOption?: string
 	for (const browser of coreBrowsers)
 	{
 		const label = browserLabels[browser];
-		const required = babelRequired?.[browser]
-			?? parseFloat(support[browser] ?? '0');
-		const target = targetMins[browser] ?? 0;
+		const required: string | undefined = babelRequired?.[browser] ?? support[browser];
+		const target = targetMins[browser] ?? '0';
 
 		if (!required)
 		{
@@ -782,7 +772,7 @@ function showFeatureDetails(featureId: string, feature: any, pathOption?: string
 			continue;
 		}
 
-		const native = target >= required;
+		const native = isAvailableInTarget(browser, required, targetMins[browser]);
 		if (!native)
 		{
 			allNative = false;
@@ -815,7 +805,7 @@ function showFeatureDetails(featureId: string, feature: any, pathOption?: string
 		for (const transform of babel.transforms)
 		{
 			const native = Object.entries(transform.versions).every(
-				([browser, ver]) => (targetMins[browser] ?? 0) >= ver,
+				([browser, version]) => isAvailableInTarget(browser, version, targetMins[browser]),
 			);
 			const icon = native ? chalk.green('✓') : chalk.yellow('~');
 			const label = native ? chalk.dim('native') : chalk.cyan('transpiled');

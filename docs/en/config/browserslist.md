@@ -24,7 +24,7 @@ npm i -g @bitrix/chef
 
 If the database is older than half a year, Chef reminds you after running a command. The browserslist advice `npx update-browserslist-db` does not help here: it updates the database in the current project, not the one shipped with Chef.
 
-The web feature support check of the build and of `chef diag baseline` takes its data from [@mdn/browser-compat-data](https://github.com/mdn/browser-compat-data) and compares versions by the browser's release order, so 17.10 counts as newer than 17.9. A feature available only in a browser's preview release (`preview`) counts as unsupported. A version like `≤80` ("80 or earlier") counts as version 80. A range in the targets, such as `safari 15.2-15.3`, counts from its lower bound.
+The web feature support check of the build and of `chef diag baseline` takes its data from [@mdn/browser-compat-data](https://github.com/mdn/browser-compat-data) and compares versions by the browser's release order, so 17.10 counts as newer than 17.9. A feature available only in a browser's preview release (`preview`) counts as unsupported. A version like `≤80` ("80 or earlier") counts as version 80. A range in the targets, such as `safari 15.2-15.3`, counts from its lower bound. The `chef baseline` command compares versions the same way and shows a version like `≤80` as is.
 
 ## Custom targets
 
