@@ -297,6 +297,8 @@ In glob patterns `*` is replaced with the matched part of the name. For example,
 
 ## Disabling Babel
 
+Chef sets the Babel options itself: `.babelrc` and `babel.config.*` files are not read during the build.
+
 The `babel` option allows disabling Babel transpilation. This is useful when the code is already pre-built and doesn't need Babel processing.
 
 ```ts

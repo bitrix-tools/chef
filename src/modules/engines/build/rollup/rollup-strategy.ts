@@ -1452,6 +1452,8 @@ export class RollupBuildStrategy extends BuildStrategy
 			babelPlugin({
 				babelHelpers: 'external',
 				extensions,
+				babelrc: false,
+				configFile: false,
 				compact: false,
 				presets: [
 					[

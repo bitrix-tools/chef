@@ -1,5 +1,6 @@
 import * as path from 'node:path';
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 
 import { describe, it, beforeEach, afterEach } from 'mocha';
 import { assert } from 'chai';
@@ -1084,6 +1085,36 @@ return [
 			it('should default to false', () => {
 				assert.equal(transformClassesStrategy.getDefault(), false);
 			});
+		});
+	});
+
+	describe('babel config files', () => {
+		const extensionPath = path.join(fixturesPath, 'js-extension');
+		const initialWorkingDirectory = process.cwd();
+		let workingDirectory: string;
+
+		beforeEach(() => {
+			cleanDist(extensionPath);
+			workingDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'chef-babel-config-'));
+			fs.writeFileSync(
+				path.join(workingDirectory, 'babel.config.json'),
+				JSON.stringify({ plugins: ['babel-plugin-chef-missing-test-plugin'] }),
+			);
+			process.chdir(workingDirectory);
+		});
+
+		afterEach(() => {
+			process.chdir(initialWorkingDirectory);
+			fs.rmSync(workingDirectory, { recursive: true, force: true });
+			cleanDist(extensionPath);
+		});
+
+		it('should ignore babel.config.json in the working directory', async () => {
+			const bundleConfig = loadBundleConfig(extensionPath);
+			const options = getBuildOptions(extensionPath, bundleConfig);
+			const result = await buildService.build(options);
+
+			assert.isEmpty(result.errors);
 		});
 	});
 
