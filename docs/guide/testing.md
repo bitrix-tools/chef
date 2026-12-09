@@ -221,6 +221,27 @@ chef test vendor.my-extension --list
 
 Работает для расширений (unit + e2e), модулей (`chef test module`) и репортеров `default` и `json`. С `--watch` и `--reporter teamcity` несовместимо: сервисные сообщения TeamCity описывают только прогон.
 
+### Браузеры
+
+Без `--project` тесты идут во всех браузерах, которые задают проекты `playwright.config.ts`, а без проектов в конфиге — в Chromium, Firefox и WebKit. Проект с `default: false` (Playwright 1.64+) пропускается и в unit-, и в e2e-тестах — он запускается, только если выбрать его явно:
+
+```ts
+// playwright.config.ts
+export default defineConfig({
+	projects: [
+		{ name: 'chromium', use: { defaultBrowserType: 'chromium' } },
+		{ name: 'webkit', use: { defaultBrowserType: 'webkit' }, default: false },
+	],
+});
+```
+
+```bash
+chef test vendor.my-extension                    # Только Chromium
+chef test vendor.my-extension --project webkit   # WebKit
+```
+
+Если `default: false` стоит у всех проектов, без `--project` unit-тесты пропускаются (`Unit tests (no browser projects)`), а Playwright завершает e2e-прогон ошибкой `No tests found`.
+
 ### Аргументы Playwright
 
 У chef свои опции, и он намеренно не повторяет весь CLI Playwright. Всё, что chef не считает своим, уходит раннеру как есть:

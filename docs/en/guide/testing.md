@@ -219,6 +219,27 @@ Tests are grouped by describe block, with deferred ones (`skip`/`fixme`) marked.
 
 Works for extensions (unit + e2e), modules (`chef test module`) and the `default` and `json` reporters. It can't be combined with `--watch` or `--reporter teamcity`: TeamCity service messages only describe a test run.
 
+### Browsers
+
+Without `--project`, tests run in every browser the projects of `playwright.config.ts` set, and in Chromium, Firefox and WebKit when the config has no projects. A project with `default: false` (Playwright 1.64+) is skipped in both unit and e2e tests: it runs only when you choose it explicitly:
+
+```ts
+// playwright.config.ts
+export default defineConfig({
+	projects: [
+		{ name: 'chromium', use: { defaultBrowserType: 'chromium' } },
+		{ name: 'webkit', use: { defaultBrowserType: 'webkit' }, default: false },
+	],
+});
+```
+
+```bash
+chef test vendor.my-extension                    # Chromium only
+chef test vendor.my-extension --project webkit   # WebKit
+```
+
+When every project has `default: false`, unit tests are skipped without `--project` (`Unit tests (no browser projects)`), and Playwright ends the e2e run with `No tests found`.
+
 ### Playwright arguments
 
 chef has its own options and deliberately does not mirror the whole Playwright CLI. Anything chef does not claim as its own goes to the runner verbatim:

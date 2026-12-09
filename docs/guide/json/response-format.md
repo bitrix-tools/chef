@@ -213,7 +213,7 @@ type TestFailure = {
 };
 ```
 
-По умолчанию unit-тесты прогоняются во **всех** браузерах из `playwright.config.ts`. `--project chromium` сужает до одного.
+По умолчанию unit-тесты прогоняются во **всех** браузерах из `playwright.config.ts`, кроме проектов с `default: false`. `--project chromium` сужает до одного.
 
 Повторы считаются по итоговой попытке: тест, прошедший со второго раза, попадает в `passed` и в `flaky`, а упавший на всех попытках — в `failed`. Повторы включаются через `retries` в `playwright.config.ts` или опцию `--retries`.
 

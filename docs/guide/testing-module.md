@@ -52,7 +52,7 @@ chef test module crm --project chromium       # Конкретный брауз�
 chef test module crm -w                        # Watch-режим
 ```
 
-Без `--project` тесты прогоняются во всех браузерах из `playwright.config.ts`. Если у модуля нет тестов, он помечается как `skipped` и не считается пройденным.
+Без `--project` тесты прогоняются во всех браузерах из `playwright.config.ts`, кроме проектов с `default: false`. Если у модуля нет тестов, он помечается как `skipped` и не считается пройденным.
 
 ## Пример
 
