@@ -19,7 +19,7 @@ import { checkTypes } from '../../modules/engines/build/rollup/plugins/typescrip
 import { typecheck as typecheckJson } from '../../reporters/json/typecheck';
 import { emitJson } from '../../reporters/json/emit';
 import { createReporterOption } from '../../shared/options/reporter-option';
-import { normalizePath, normalizeMessagePaths } from '../../utils/path/normalize';
+import { shortenExtensionPaths } from '../../utils/path/shorten-extension-paths';
 
 import type { BasePackage } from '../../modules/packages/base-package';
 import type { Task, TaskResult, TaskDetail } from '../../modules/task/task-types';
@@ -101,12 +101,11 @@ function createTypecheckTask(extension: BasePackage, options: TypecheckOptions):
 			{
 				const root = extension.getPath();
 				const relativeRoot = path.relative(process.cwd(), root);
-				const pathPrefix = relativeRoot ? normalizePath(relativeRoot) + '/' : '';
 
 				const details: TaskDetail[] = result.errors.map((error) => ({
 					type: 'error' as const,
 					code: error.code,
-					message: normalizeMessagePaths(error.message).replaceAll(pathPrefix, ''),
+					message: shortenExtensionPaths(error.message, relativeRoot),
 					frame: error.frame,
 					loc: error.loc?.file
 						? { file: error.loc.file, line: error.loc.line, column: error.loc.column, root }

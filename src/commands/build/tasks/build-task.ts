@@ -1,22 +1,10 @@
 import * as path from 'node:path';
 
-import { normalizePath, normalizeMessagePaths } from '../../../utils/path/normalize';
+import { shortenExtensionPaths } from '../../../utils/path/shorten-extension-paths';
 
 import type { BasePackage } from '../../../modules/packages/base-package';
 import type { Task, TaskResult, TaskDetail } from '../../../modules/task/task-types';
 import type { BuildDiagnostic } from '../../../modules/engines/build/build-types';
-
-function shortenPaths(message: string, relativeRoot: string): string
-{
-	if (!relativeRoot)
-	{
-		return message;
-	}
-
-	const prefix = normalizePath(relativeRoot).endsWith('/') ? normalizePath(relativeRoot) : normalizePath(relativeRoot) + '/';
-
-	return normalizeMessagePaths(message).replaceAll(prefix, '');
-}
 
 function diagnosticToDetail(log: BuildDiagnostic, root: string, relativeRoot: string, severity?: 'error' | 'warning'): TaskDetail
 {
@@ -28,7 +16,7 @@ function diagnosticToDetail(log: BuildDiagnostic, root: string, relativeRoot: st
 		type: 'error',
 		code: log.code,
 		severity,
-		message: shortenPaths(log.message, relativeRoot),
+		message: shortenExtensionPaths(log.message, relativeRoot),
 		details: log.details,
 		frame: log.frame,
 		loc,
