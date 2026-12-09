@@ -10,6 +10,8 @@ import browserslist from 'browserslist';
 import { resolveTargets } from '../../../src/modules/packages/resolve-targets';
 import { ChefConfigManager } from '../../../src/modules/config/project/chef-config-manager';
 import { Environment } from '../../../src/environment/environment';
+import { ChefError } from '../../../src/diagnostics/chef-error';
+import { CF } from '../../../src/diagnostics/diagnostic-codes';
 
 import type { ChefConfig } from '../../../src/modules/config/project/chef-config';
 
@@ -24,6 +26,23 @@ describe('resolveTargets', () => {
 		sandbox.stub(ChefConfigManager, 'getInstance').returns({
 			getConfig: () => config,
 		} as any);
+	}
+
+	function catchTargetsError(resolve: () => unknown): ChefError
+	{
+		try
+		{
+			resolve();
+		}
+		catch (error)
+		{
+			assert.instanceOf(error, ChefError);
+			assert.equal(error.code, CF.INVALID_TARGETS);
+
+			return error;
+		}
+
+		assert.fail('Expected resolveTargets to throw');
 	}
 
 	beforeEach(() => {
@@ -161,6 +180,69 @@ describe('resolveTargets', () => {
 			fs.writeFileSync(path.join(root, '.browserslistrc'), 'chrome 109');
 
 			assert.deepEqual(resolveTargets({ packagePath }).targets, ['chrome 120']);
+		});
+	});
+
+	describe('invalid browserslist config', () => {
+		it('should name the extension and the misspelled config file', () => {
+			useChefConfig({});
+			fs.writeFileSync(path.join(packagePath, '.browserlistrc'), 'chrome 100');
+
+			const error = catchTargetsError(() => resolveTargets({ packagePath }));
+
+			assert.include(error.message, path.join('ui', 'install', 'js', 'ui', 'button'));
+			assert.include(error.message, '`.browserlistrc` instead of `.browserslistrc`');
+			assert.isUndefined(error.stack);
+		});
+
+		it('should report a misspelled config file with deny.targets', () => {
+			useChefConfig({ deny: { targets: true } });
+			fs.writeFileSync(path.join(packagePath, 'browserlist'), 'chrome 100');
+
+			const error = catchTargetsError(() => resolveTargets({ packagePath }));
+
+			assert.include(error.message, '`browserlist` instead of `browserslist`');
+		});
+
+		it('should name the config file with an unknown query', () => {
+			useChefConfig({});
+			fs.writeFileSync(path.join(packagePath, '.browserslistrc'), 'chromium 100');
+
+			const error = catchTargetsError(() => resolveTargets({ packagePath }));
+
+			assert.equal(
+				error.message,
+				`Invalid browser targets in ${path.join('ui', 'install', 'js', 'ui', 'button', '.browserslistrc')}: `
+					+ 'Unknown browser chromium',
+			);
+		});
+
+		it('should name the project config file with an unknown query and deny.targets', () => {
+			useChefConfig({ deny: { targets: true } });
+			fs.writeFileSync(path.join(root, '.browserslistrc'), 'chromium 100');
+
+			const error = catchTargetsError(() => resolveTargets({ packagePath }));
+
+			assert.equal(error.message, 'Invalid browser targets in .browserslistrc: Unknown browser chromium');
+		});
+
+		it('should name bundle.config with an unknown query', () => {
+			useChefConfig({});
+
+			const error = catchTargetsError(() => resolveTargets({ packagePath, bundleTargets: 'chromium 100' }));
+
+			assert.equal(error.message, 'Invalid browser targets in bundle.config (targets): Unknown browser chromium');
+		});
+
+		it('should name chef.config with an unknown query', () => {
+			useChefConfig({ enforce: { targets: 'chromium 100' } });
+
+			const error = catchTargetsError(() => resolveTargets({ packagePath }));
+
+			assert.equal(
+				error.message,
+				'Invalid browser targets in chef.config (enforce.targets): Unknown browser chromium',
+			);
 		});
 	});
 });

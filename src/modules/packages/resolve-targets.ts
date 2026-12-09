@@ -5,6 +5,8 @@ import browserslist from 'browserslist';
 import { ChefConfigManager } from '../config/project/chef-config-manager';
 import { parseDenyOption } from '../config/project/chef-config';
 import { Environment } from '../../environment/environment';
+import { ChefError } from '../../diagnostics/chef-error';
+import { CF } from '../../diagnostics/diagnostic-codes';
 
 const DEFAULT_TARGETS = 'baseline widely available';
 
@@ -12,6 +14,15 @@ export interface ResolveTargetsOptions
 {
 	packagePath: string;
 	bundleTargets?: string | string[];
+}
+
+/**
+ * A browserslist query together with a human-readable name of the place it came from.
+ */
+interface TargetsQuery
+{
+	query: string | string[];
+	source: string;
 }
 
 export interface ResolvedTargets
@@ -38,32 +49,60 @@ export function resolveTargets(options: ResolveTargetsOptions): ResolvedTargets
 {
 	const config = ChefConfigManager.getInstance().getConfig();
 	const denied = parseDenyOption(config.deny?.targets).enabled;
-	const deniedOverrides = denied ? findOwnTargets(options) : [];
 
-	const query = config.enforce?.targets
-		?? (denied ? loadProjectTargets() : loadOwnTargets(options))
-		?? config.defaults?.targets
-		?? DEFAULT_TARGETS;
+	return readBrowserslistConfig(options.packagePath, () => {
+		const deniedOverrides = denied ? findOwnTargets(options) : [];
 
-	return {
-		targets: browserslist(query),
-		deniedOverrides,
-	};
+		const targetsQuery = fromChefConfig(config.enforce?.targets, 'chef.config (enforce.targets)')
+			?? (denied ? loadProjectTargets() : loadOwnTargets(options))
+			?? fromChefConfig(config.defaults?.targets, 'chef.config (defaults.targets)')
+			?? { query: DEFAULT_TARGETS, source: 'default targets' };
+
+		return {
+			targets: queryBrowsers(targetsQuery),
+			deniedOverrides,
+		};
+	});
 }
 
-function loadOwnTargets(options: ResolveTargetsOptions): string | string[] | undefined
+function fromChefConfig(query: string | string[] | undefined, source: string): TargetsQuery | undefined
+{
+	return (query === undefined || query === null) ? undefined : { query, source };
+}
+
+function loadOwnTargets(options: ResolveTargetsOptions): TargetsQuery | undefined
 {
 	if (hasQuery(options.bundleTargets))
 	{
-		return options.bundleTargets;
+		return { query: options.bundleTargets, source: 'bundle.config (targets)' };
 	}
 
 	const fileTargets = browserslist.loadConfig({ path: options.packagePath });
 
-	return hasQuery(fileTargets) ? fileTargets : undefined;
+	return hasQuery(fileTargets)
+		? { query: fileTargets, source: describeOwnConfigSource(options.packagePath) }
+		: undefined;
 }
 
-function loadProjectTargets(): string[] | undefined
+/**
+ * Mirrors the lookup order of `browserslist.loadConfig`.
+ */
+function describeOwnConfigSource(packagePath: string): string
+{
+	if (process.env.BROWSERSLIST)
+	{
+		return 'BROWSERSLIST environment variable';
+	}
+
+	if (process.env.BROWSERSLIST_CONFIG)
+	{
+		return `${process.env.BROWSERSLIST_CONFIG} (BROWSERSLIST_CONFIG environment variable)`;
+	}
+
+	return toDisplayPath(browserslist.findConfigFile(packagePath), packagePath);
+}
+
+function loadProjectTargets(): TargetsQuery | undefined
 {
 	const root = Environment.getRoot();
 	if (!root)
@@ -76,7 +115,9 @@ function loadProjectTargets(): string[] | undefined
 	const environment = process.env.BROWSERSLIST_ENV ?? process.env.NODE_ENV ?? 'production';
 	const targets = sections?.[environment] ?? sections?.defaults;
 
-	return hasQuery(targets) ? targets : undefined;
+	return hasQuery(targets)
+		? { query: targets, source: toDisplayPath(browserslist.findConfigFile(root), root) }
+		: undefined;
 }
 
 function findOwnTargets(options: ResolveTargetsOptions): string[]
@@ -91,7 +132,7 @@ function findOwnTargets(options: ResolveTargetsOptions): string[]
 	const configFile = browserslist.findConfigFile(options.packagePath);
 	if (configFile && isInsideProject(path.dirname(configFile)))
 	{
-		overrides.push(path.relative(Environment.getRoot() ?? options.packagePath, configFile));
+		overrides.push(toDisplayPath(configFile, options.packagePath));
 	}
 
 	for (const variable of ['BROWSERSLIST', 'BROWSERSLIST_CONFIG'])
@@ -103,6 +144,64 @@ function findOwnTargets(options: ResolveTargetsOptions): string[]
 	}
 
 	return overrides;
+}
+
+/**
+ * Browserslist throws on a misnamed config file (`.browserlistrc`), on two configs
+ * in one directory and on a malformed config.
+ */
+function readBrowserslistConfig<T>(packagePath: string, read: () => T): T
+{
+	try
+	{
+		return read();
+	}
+	catch (error)
+	{
+		if (!isBrowserslistError(error))
+		{
+			throw error;
+		}
+
+		const location = path.relative(Environment.getRoot() ?? packagePath, packagePath);
+		const subject = location === '' ? 'the browserslist config' : `the browserslist config of ${location}`;
+
+		throw createTargetsError(`Cannot read ${subject}: ${error.message}`);
+	}
+}
+
+function queryBrowsers(targetsQuery: TargetsQuery): string[]
+{
+	try
+	{
+		return browserslist(targetsQuery.query);
+	}
+	catch (error)
+	{
+		if (!isBrowserslistError(error))
+		{
+			throw error;
+		}
+
+		throw createTargetsError(`Invalid browser targets in ${targetsQuery.source}: ${error.message}`);
+	}
+}
+
+function createTargetsError(message: string): ChefError
+{
+	const error = new ChefError(CF.INVALID_TARGETS, message);
+	// The stack points at chef's own source and would be rendered as a code frame.
+	error.stack = undefined;
+
+	return error;
+}
+
+/**
+ * `BrowserslistError` shares the prototype of `Error`, so `instanceof` cannot tell it apart.
+ */
+function isBrowserslistError(error: unknown): error is Error
+{
+	return error instanceof Error && (error as { browserslist?: unknown }).browserslist === true;
 }
 
 /**
@@ -120,6 +219,11 @@ function isInsideProject(directory: string): boolean
 	const relative = path.relative(root, directory);
 
 	return relative !== '' && !relative.startsWith('..') && !path.isAbsolute(relative);
+}
+
+function toDisplayPath(file: string, fallbackBase: string): string
+{
+	return path.relative(Environment.getRoot() ?? fallbackBase, file);
 }
 
 function hasQuery(value: unknown): value is string | string[]

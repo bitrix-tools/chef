@@ -8,6 +8,8 @@ import { Command } from 'commander';
 import { createPathOption } from '../../shared/options/path-option';
 import { warnIfBrowserDataIsOutdated } from '../../utils/browser-data-age';
 import { resolveTargets } from '../../modules/packages/resolve-targets';
+import { ChefError } from '../../diagnostics/chef-error';
+import { formatError } from '../../diagnostics/format-error';
 
 const browserLabels: Record<string, string> = {
 	chrome: 'Chrome',
@@ -20,7 +22,7 @@ function resolveTargetMins(cwd: string): Record<string, number>
 {
 	warnIfBrowserDataIsOutdated();
 
-	const resolved = resolveTargets({ packagePath: cwd }).targets;
+	const resolved = resolveTargetsOrExit(cwd);
 	const nameMap: Record<string, string> = {
 		chrome: 'chrome',
 		edge: 'edge',
@@ -47,6 +49,26 @@ function resolveTargetMins(cwd: string): Record<string, number>
 	}
 
 	return mins;
+}
+
+function resolveTargetsOrExit(cwd: string): string[]
+{
+	try
+	{
+		return resolveTargets({ packagePath: cwd }).targets;
+	}
+	catch (error)
+	{
+		if (!(error instanceof ChefError))
+		{
+			throw error;
+		}
+
+		console.log('');
+		console.log(formatError({ code: error.code, message: error.message }).join('\n'));
+		console.log('');
+		process.exit(1);
+	}
 }
 
 interface SearchResult
