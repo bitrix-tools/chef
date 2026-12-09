@@ -32,7 +32,8 @@ function runOxlint()
 {
 	const require = createRequire(import.meta.url);
 	const oxlint = path.join(path.dirname(require.resolve('oxlint/package.json')), 'bin', 'oxlint');
-	const child = spawn(process.execPath, [oxlint, ...args], { stdio: 'inherit' });
+	// oxlint does not read stdin, and it may be closed already: spawning with a closed fd fails on Node.js 26
+	const child = spawn(process.execPath, [oxlint, ...args], { stdio: ['ignore', 'inherit', 'inherit'] });
 	child.on('exit', (code) => process.exit(code ?? 0));
 }
 
