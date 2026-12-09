@@ -58,7 +58,7 @@ chef test module [modules...] [options]    # module-level scenario tests
 | `--headed` | Run with visible browser window |
 | `--debug` | Open browser with DevTools and sourcemaps |
 | `--grep <pattern>` | Run only tests matching the pattern |
-| `--project <names>` | Run in specific browsers (chromium, firefox, webkit) |
+| `--project <names>` | Run in specific browsers (chromium, firefox, webkit); for e2e, Playwright project names |
 | `--console` | Print captured browser console output (hidden by default) |
 
 ```bash

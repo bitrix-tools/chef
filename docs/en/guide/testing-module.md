@@ -52,7 +52,7 @@ chef test module crm --project chromium       # A specific browser
 chef test module crm -w                        # Watch mode
 ```
 
-Without `--project`, tests run in every browser from `playwright.config.ts`, except projects with `default: false`. A module with no tests is marked `skipped` and does not count as passed.
+Without `--project`, tests run in every project of `playwright.config.ts`, except projects with `default: false`, one browser at a time. A module with no tests is marked `skipped` and does not count as passed.
 
 ## Example
 

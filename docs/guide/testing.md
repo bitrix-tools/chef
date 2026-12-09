@@ -223,7 +223,14 @@ chef test vendor.my-extension --list
 
 ### Браузеры
 
-Без `--project` тесты идут во всех браузерах, которые задают проекты `playwright.config.ts`, а без проектов в конфиге — в Chromium, Firefox и WebKit. Проект с `default: false` (Playwright 1.64+) пропускается и в unit-, и в e2e-тестах — он запускается, только если выбрать его явно:
+Без `--project` тесты идут по проектам `playwright.config.ts`:
+
+- e2e — все проекты конфига. Браузеры идут по очереди, отдельным процессом Playwright на каждый: проекты одного браузера запускаются вместе, поэтому их `dependencies` и `teardown` отрабатывают один раз. В конфиге без проектов Playwright запускает свой проект по умолчанию;
+- unit — в браузерах этих проектов, а без проектов в конфиге — в Chromium, Firefox и WebKit.
+
+Браузер проекта — `use.browserName`, затем `use.defaultBrowserType` (его задают `devices[...]`), затем имя проекта, если это `chromium`, `firefox` или `webkit`. В e2e проект без этих настроек Playwright запускает в Chromium.
+
+`--project` для e2e — имя проекта Playwright, для unit — браузер. Проект с `default: false` (Playwright 1.64+) пропускается и в unit-, и в e2e-тестах — он запускается, только если выбрать его явно:
 
 ```ts
 // playwright.config.ts
