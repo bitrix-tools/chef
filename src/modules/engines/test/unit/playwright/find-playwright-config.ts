@@ -63,6 +63,34 @@ export async function findPlaywrightConfig(packageRoot: string, projectRoot: str
 	);
 }
 
+type PlaywrightProject = NonNullable<PlaywrightTestConfig['projects']>[number];
+
+export type BrowserProjects = {
+	browser: BrowserType;
+	projects: string[];
+};
+
+// Playwright runs a project with no browser settings in Chromium.
+const PLAYWRIGHT_DEFAULT_BROWSER: BrowserType = 'chromium';
+
+// `browserName` wins over `defaultBrowserType` (what devices[...] set), as in Playwright.
+// A project named after a browser, with neither set, runs in that browser.
+function getProjectBrowser(project: PlaywrightProject): BrowserType | undefined
+{
+	const browserName = project.use?.browserName
+		?? project.use?.defaultBrowserType
+		?? project.name;
+
+	return KNOWN_BROWSERS[browserName ?? ''];
+}
+
+// A project with `default: false` runs only when chosen by --project. An explicit choice
+// never reaches here: callers take it from --project themselves.
+function getDefaultProjects(config: PlaywrightTestConfig): PlaywrightProject[]
+{
+	return (config.projects ?? []).filter((project) => project.default !== false);
+}
+
 export function getBrowsersFromConfig(config: PlaywrightTestConfig | null): BrowserType[]
 {
 	if (!config?.projects?.length)
@@ -70,9 +98,7 @@ export function getBrowsersFromConfig(config: PlaywrightTestConfig | null): Brow
 		return DEFAULT_BROWSERS;
 	}
 
-	// A project with `default: false` runs only when chosen by --project. An explicit choice
-	// never reaches here: callers take browsers from --project themselves.
-	const defaultProjects = config.projects.filter((project) => project.default !== false);
+	const defaultProjects = getDefaultProjects(config);
 	if (defaultProjects.length === 0)
 	{
 		return [];
@@ -82,14 +108,39 @@ export function getBrowsersFromConfig(config: PlaywrightTestConfig | null): Brow
 
 	for (const project of defaultProjects)
 	{
-		const browserType = (project as any).use?.defaultBrowserType
-			?? KNOWN_BROWSERS[project.name as string];
-
-		if (browserType && KNOWN_BROWSERS[browserType])
+		const browser = getProjectBrowser(project);
+		if (browser)
 		{
-			browsers.add(KNOWN_BROWSERS[browserType]);
+			browsers.add(browser);
 		}
 	}
 
 	return browsers.size > 0 ? [...browsers] : DEFAULT_BROWSERS;
+}
+
+/**
+ * The config's default projects by name, grouped by the browser each one runs in, in config
+ * order. Empty when the projects cannot be chosen by name — the config has no projects, or a
+ * project has no name — and when every project has `default: false`: Playwright, run without
+ * --project, then picks the projects itself.
+ */
+export function getDefaultProjectsByBrowser(config: PlaywrightTestConfig): BrowserProjects[]
+{
+	const defaultProjects = getDefaultProjects(config);
+	if (defaultProjects.some((project) => !project.name))
+	{
+		return [];
+	}
+
+	const groups = new Map<BrowserType, string[]>();
+
+	for (const project of defaultProjects)
+	{
+		const browser = getProjectBrowser(project) ?? PLAYWRIGHT_DEFAULT_BROWSER;
+		const projects = groups.get(browser) ?? [];
+		projects.push(project.name as string);
+		groups.set(browser, projects);
+	}
+
+	return [...groups].map(([browser, projects]) => ({ browser, projects }));
 }

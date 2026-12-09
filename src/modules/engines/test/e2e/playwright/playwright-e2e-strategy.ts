@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 
 import { E2ETestStrategy } from '../e2e-test-strategy';
-import { findPlaywrightConfig, getBrowsersFromConfig } from '../../unit/playwright/find-playwright-config';
+import { findPlaywrightConfig, getDefaultProjectsByBrowser } from '../../unit/playwright/find-playwright-config';
 import { ChefError } from '../../../../../diagnostics/chef-error';
 import { CF } from '../../../../../diagnostics/diagnostic-codes';
 import { parseTokenStream } from '../parse-token-stream';
@@ -29,6 +29,12 @@ type RunError = {
 	message: string;
 	stack?: string;
 	location?: { file: string; line: number; column: number };
+};
+
+// One `playwright test` process: the projects it selects and the label its results carry.
+type ProjectRun = {
+	label: string;
+	projects: string[];
 };
 
 type RunOnceResult = TestResult & {
@@ -142,26 +148,34 @@ export class PlaywrightE2EStrategy extends E2ETestStrategy
 			baseArgs.push(...options.runnerArgs);
 		}
 
-		// Decide which browser projects to run, and in how many separate processes.
-		// Running every project inside ONE `playwright test` keeps all browser engines
-		// alive at once; on a memory-constrained box that exhausts RAM and crashes
-		// browsers (page closed, blank squares). Each engine on its own is stable, so
-		// when no explicit --project is given we run the config's projects one at a
-		// time in separate processes — only one engine is ever resident.
-		let projects: string[];
+		// Decide which projects to run, and in how many separate processes. Running every
+		// browser inside ONE `playwright test` keeps all browser engines alive at once; on a
+		// memory-constrained box that exhausts RAM and crashes browsers (page closed, blank
+		// squares). Each engine on its own is stable, so when no explicit --project is given
+		// we run the config's projects one browser at a time in separate processes — only one
+		// engine is ever resident. Projects of one browser share a process, so their
+		// dependencies and teardown run once, as Playwright plans them.
+		let runs: ProjectRun[];
 		if (options.project)
 		{
-			projects = Array.isArray(options.project) ? options.project : [options.project];
+			const projects = Array.isArray(options.project) ? options.project : [options.project];
+			runs = projects.map((project) => ({
+				label: PlaywrightE2EStrategy.#formatBrowserName(project),
+				projects: [project],
+			}));
 		}
 		else if (playwrightConfig)
 		{
-			projects = getBrowsersFromConfig(playwrightConfig);
+			runs = getDefaultProjectsByBrowser(playwrightConfig).map(({ browser, projects }) => ({
+				label: PlaywrightE2EStrategy.#formatBrowserName(browser),
+				projects,
+			}));
 		}
 		else
 		{
 			// No config to enumerate projects from: let Playwright pick its defaults
 			// in a single process (its own concurrency applies).
-			projects = [];
+			runs = [];
 		}
 
 		// Excluding broken specs adds a file filter, and Playwright ORs file filters: next
@@ -170,35 +184,32 @@ export class PlaywrightE2EStrategy extends E2ETestStrategy
 		// --list keeps reporting the load error as it is.
 		const canExcludeBrokenFiles = Boolean(playwrightConfig) && !options.file && !options.listOnly;
 
-		// Single process: an explicit single project, or the no-config fallback.
-		if (projects.length <= 1)
+		// Single process: one browser, or no project to choose by name (Playwright picks).
+		if (runs.length <= 1)
 		{
 			const args = [...baseArgs];
-			for (const project of projects)
+			for (const project of runs[0]?.projects ?? [])
 			{
 				args.push(`--project=${project}`);
 			}
 
-			const browser = projects[0] ? PlaywrightE2EStrategy.#formatBrowserName(projects[0]) : undefined;
-
-			return this.#runExcludingBrokenFiles(args, options, { canExcludeBrokenFiles, browser });
+			return this.#runExcludingBrokenFiles(args, options, { canExcludeBrokenFiles, browser: runs[0]?.label });
 		}
 
-		// Sequential: one process per project, only one browser engine resident at a
-		// time. Results are aggregated; the up-front total spans every project so the
+		// Sequential: one process per browser (or per project chosen by --project), only one
+		// browser engine resident at a time. Results are aggregated; the up-front total spans every project so the
 		// progress counter ("N of total") still counts toward the full run.
 		const aggregated: TestResult = { report: [], stats: {}, consoleLogs: [], errors: [] };
 		const onBegin = options.onBegin ?? (() => {});
 		let beganOnce = false;
 
 		// Localized engine names in run order, for the status bar (done/running/waiting).
-		const browserNames = projects.map((project) => PlaywrightE2EStrategy.#formatBrowserName(project));
+		const browserNames = runs.map((run) => run.label);
 
-		for (let index = 0; index < projects.length; index++)
+		for (let index = 0; index < runs.length; index++)
 		{
-			const project = projects[index];
 			const browserLabel = browserNames[index];
-			const args = [...baseArgs, `--project=${project}`];
+			const args = [...baseArgs, ...runs[index].projects.map((project) => `--project=${project}`)];
 
 			// eslint-disable-next-line no-await-in-loop
 			const result = await this.#runExcludingBrokenFiles(args, {

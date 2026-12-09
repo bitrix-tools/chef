@@ -253,4 +253,63 @@ describe('PlaywrightE2EStrategy error surfacing', function () {
 			assert.deepEqual(listed.map((token) => token.browser), ['Firefox']);
 		});
 	});
+
+	describe('choosing config projects by name', () => {
+		beforeEach(() => {
+			fs.writeFileSync(
+				path.join(testsDir, 'projects.spec.ts'),
+				"import { test } from '@playwright/test';\n"
+				+ "test('единственный', async () => {});\n",
+			);
+		});
+
+		function writeConfig(projects: string): void
+		{
+			fs.writeFileSync(
+				path.join(tmpDir, 'playwright.config.ts'),
+				`export default { testDir: './tests'${projects ? `, projects: [${projects}]` : ''} };`,
+			);
+		}
+
+		async function listBrowsers(): Promise<{ errors: Error[]; browsers: (string | undefined)[] }>
+		{
+			const result = await new PlaywrightE2EStrategy().run({ ...options(), listOnly: true });
+
+			return {
+				errors: result.errors,
+				browsers: result.report.filter((token) => token.id === 'TEST_LISTED').map((token) => token.browser),
+			};
+		}
+
+		it('runs a project whose name is not a browser name', async () => {
+			writeConfig("{ name: 'Desktop Chrome', use: { defaultBrowserType: 'chromium' } }");
+
+			const { errors, browsers } = await listBrowsers();
+
+			assert.isEmpty(errors);
+			assert.deepEqual(browsers, ['Desktop Chrome']);
+		});
+
+		it('runs every project of a browser, not only the one named after it', async () => {
+			writeConfig(
+				"{ name: 'chromium', use: { defaultBrowserType: 'chromium' } }, "
+				+ "{ name: 'stand-data', use: { defaultBrowserType: 'chromium' } }, "
+				+ "{ name: 'firefox', use: { browserName: 'firefox' } }",
+			);
+
+			const { errors, browsers } = await listBrowsers();
+
+			assert.isEmpty(errors);
+			assert.deepEqual(browsers, ['Chromium', 'Stand-data', 'Firefox']);
+		});
+
+		it('runs the implicit project of a config without projects', async () => {
+			writeConfig('');
+
+			const { errors, browsers } = await listBrowsers();
+
+			assert.isEmpty(errors);
+			assert.lengthOf(browsers, 1);
+		});
+	});
 });
