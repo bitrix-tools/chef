@@ -120,6 +120,36 @@ describe('getBrowsersFromConfig', () => {
 		assert.deepEqual(browsers, ['firefox']);
 	});
 
+	it('should lay the project use over the config use, as Playwright does', () => {
+		const browsers = getBrowsersFromConfig({
+			use: { browserName: 'firefox' },
+			projects: [
+				// The config's browserName wins over what devices[...] set and over the name.
+				{ name: 'chromium', use: { defaultBrowserType: 'chromium' } },
+				{ name: 'Safari', use: { browserName: 'webkit' } },
+			],
+		});
+
+		assert.deepEqual(browsers, ['firefox', 'webkit']);
+	});
+
+	it('should take the config defaultBrowserType only when the project sets no browser', () => {
+		const browsers = getBrowsersFromConfig({
+			use: { defaultBrowserType: 'webkit' },
+			projects: [
+				{ name: 'firefox' },
+				{ name: 'Desktop Chrome', use: { defaultBrowserType: 'chromium' } },
+			],
+		});
+
+		assert.deepEqual(browsers, ['webkit', 'chromium']);
+	});
+
+	it('should take the browser of the config use when the config has no projects', () => {
+		assert.deepEqual(getBrowsersFromConfig({ use: { browserName: 'firefox' } }), ['firefox']);
+		assert.deepEqual(getBrowsersFromConfig({ use: { baseURL: 'http://localhost' } }), ['chromium', 'firefox', 'webkit']);
+	});
+
 	it('should skip projects with default: false', () => {
 		const browsers = getBrowsersFromConfig({
 			projects: [
@@ -181,6 +211,21 @@ describe('getDefaultProjectsByBrowser', () => {
 			{ browser: 'chromium', projects: ['Desktop Chrome', 'Mobile Chrome'] },
 			{ browser: 'firefox', projects: ['firefox'] },
 			{ browser: 'webkit', projects: ['Safari'] },
+		]);
+	});
+
+	it('should group by the browser of the config use laid under the project use', () => {
+		const groups = getDefaultProjectsByBrowser({
+			use: { browserName: 'firefox' },
+			projects: [
+				{ name: 'chromium', use: { defaultBrowserType: 'chromium' } },
+				{ name: 'webkit', use: { browserName: 'webkit' } },
+			],
+		});
+
+		assert.deepEqual(groups, [
+			{ browser: 'firefox', projects: ['chromium'] },
+			{ browser: 'webkit', projects: ['webkit'] },
 		]);
 	});
 
