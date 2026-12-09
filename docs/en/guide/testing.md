@@ -221,7 +221,14 @@ Works for extensions (unit + e2e), modules (`chef test module`) and the `default
 
 ### Browsers
 
-Without `--project`, tests run in every browser the projects of `playwright.config.ts` set, and in Chromium, Firefox and WebKit when the config has no projects. A project with `default: false` (Playwright 1.64+) is skipped in both unit and e2e tests: it runs only when you choose it explicitly:
+Without `--project`, tests follow the projects of `playwright.config.ts`:
+
+- e2e: every project of the config. Browsers run one after another, each in a Playwright process of its own: the projects of one browser run together, so their `dependencies` and `teardown` run once. With no projects in the config, Playwright runs its default project;
+- unit: in the browsers of those projects, and in Chromium, Firefox and WebKit when the config has no projects.
+
+A project's browser is `use.browserName`, then `use.defaultBrowserType` (set by `devices[...]`), then the project name when it is `chromium`, `firefox` or `webkit`. In e2e, Playwright runs a project with none of these in Chromium.
+
+For e2e `--project` takes a Playwright project name, for unit a browser. A project with `default: false` (Playwright 1.64+) is skipped in both unit and e2e tests: it runs only when you choose it explicitly:
 
 ```ts
 // playwright.config.ts

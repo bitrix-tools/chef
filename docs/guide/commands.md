@@ -58,7 +58,7 @@ chef test module [modules...] [options]    # сценарные тесты ур�
 | `--headed` | Запускать с видимым окном браузера |
 | `--debug` | Открыть браузер с DevTools и sourcemaps |
 | `--grep <pattern>` | Запускать только тесты, соответствующие паттерну |
-| `--project <names>` | Запускать в конкретных браузерах (chromium, firefox, webkit) |
+| `--project <names>` | Запускать в конкретных браузерах (chromium, firefox, webkit); для e2e — имена проектов Playwright |
 | `--console` | Печатать консольный вывод браузера (по умолчанию скрыт) |
 
 ```bash
