@@ -1,5 +1,21 @@
 import type { Reporter, FullConfig, Suite, TestCase, TestResult, FullResult, TestError } from '@playwright/test/reporter';
 
+/**
+ * Reason given to `test.skip('reason')` / `test.skip(condition, 'reason')` (or `test.fixme`).
+ * Playwright records it as a `skip` / `fixme` annotation: a call inside the test body lands in
+ * the result's annotations, a call in a describe block — in the test's own. Absent when the
+ * test was skipped without a reason.
+ */
+export function findSkipReason(test: TestCase, result?: TestResult): string | undefined
+{
+	const annotations = [...(result?.annotations ?? []), ...test.annotations];
+	const skipAnnotation = annotations.find((annotation) => {
+		return (annotation.type === 'skip' || annotation.type === 'fixme') && Boolean(annotation.description?.trim());
+	});
+
+	return skipAnnotation?.description;
+}
+
 export default class StreamingReporter implements Reporter
 {
 	// --list mode: Playwright still calls onBegin with the full suite but never runs the
@@ -125,6 +141,7 @@ export default class StreamingReporter implements Reporter
 				title,
 				browser,
 				attachments,
+				skipReason: findSkipReason(test, result),
 			});
 		}
 		else

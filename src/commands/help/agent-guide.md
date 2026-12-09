@@ -43,6 +43,7 @@ chef (`@bitrix/chef`) builds, type-checks, lints and tests Bitrix JS extensions.
 - With `--reporter json`, commands that support it print a single JSON document to stdout and nothing else. Format: `{{docsDirectory}}/guide/json/response-format.md`.
 - Exit codes are the same with and without `--reporter json`: `0` — success, `1` — errors (build, lint, type check, tests, an extension not found), `2` — incompatible options. `chef diag` also exits with `1` when it finds problems, but with `--reporter json` only when the check could not run. A stopped `--watch` exits with `130` (`SIGINT`) or `143` (`SIGTERM`).
 - Every error and warning carries a `CFxxxx` code — see "Error codes" below.
+- A skipped e2e test carries the reason given to `test.skip('reason')`, `test.skip(condition, 'reason')` or `test.fixme(...)`: `skipReason` of its per-browser result with `--reporter json`, the `testIgnored` message with `--reporter teamcity`, after `skipped` in the regular output. Unit tests have no skip reason: Mocha's `it.skip` and `this.skip()` take none.
 
 ## Commands
 

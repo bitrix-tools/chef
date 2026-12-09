@@ -479,6 +479,18 @@ describe('TestReporter', () => {
 			assert.match(plain, /✗ bad/);
 			assert.match(plain, /○ later\s+skipped/);
 		});
+
+		it('shows the reason given to test.skip() after "skipped", folded onto one line', () => {
+			const reporter = createReporter();
+
+			reporter.handleToken({ id: 'TEST_PENDING', title: 'later', suite: ['S'], skipReason: 'needs a\n  stand' });
+			reporter.handleToken({ id: 'TEST_PENDING', title: 'plain', suite: ['S'] });
+
+			const plain = stripAnsi(reporter.formatGroupedResults());
+
+			assert.match(plain, /○ later skipped — needs a stand$/m);
+			assert.match(plain, /○ plain skipped$/m);
+		});
 	});
 
 	describe('retries', () => {

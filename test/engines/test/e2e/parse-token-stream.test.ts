@@ -72,6 +72,17 @@ describe('parseTokenStream', () => {
 		}
 	});
 
+	it('should carry the skip reason of a TEST_PENDING token', () => {
+		const buffer = wrap({ id: 'TEST_PENDING', title: 'later', suite: ['Suite'], skipReason: 'needs a stand' });
+		const { events } = parseTokenStream(buffer);
+
+		assert.equal(events.length, 1);
+		if (events[0].type === 'token')
+		{
+			assert.equal(events[0].token.skipReason, 'needs a stand');
+		}
+	});
+
 	it('should parse BEGIN event', () => {
 		const buffer = wrap({ id: 'BEGIN', totalTests: 42, browserCount: 3 });
 		const { events } = parseTokenStream(buffer);

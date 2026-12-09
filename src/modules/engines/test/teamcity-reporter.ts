@@ -138,7 +138,7 @@ export class TeamcityReporter
 			{
 				this.#write(message('testIgnored', {
 					name,
-					message: 'skipped',
+					message: token.skipReason ?? 'skipped',
 				}));
 			}
 			else
