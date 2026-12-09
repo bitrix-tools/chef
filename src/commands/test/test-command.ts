@@ -22,6 +22,7 @@ import { formatInternalError } from '../../diagnostics/format-error';
 import { CF } from '../../diagnostics/diagnostic-codes';
 import { printSummary, printTaskErrors } from '../../shared/print-summary';
 import { isValidConsoleValue, consoleTargetValues } from './console-target';
+import { createWatchIgnoredMatcher } from './watch-ignored';
 
 function parseConsoleOption(value: string): string
 {
@@ -393,7 +394,7 @@ function runTests({ extensions, args, type }: RunTestsOptions): void
 					];
 					const watcher = chokidar.watch(watchDirs, {
 						ignoreInitial: true,
-						ignored: ['**/*.map', '**/dist/**'],
+						ignored: createWatchIgnoredMatcher(watchDirs),
 					});
 
 					watchers.push(watcher);
@@ -678,9 +679,10 @@ async function runModuleTestsWatch(
 		// eslint-disable-next-line no-await-in-loop
 		await runModule(moduleName);
 
-		const watcher = chokidar.watch(getModuleTestsDirectory(moduleName), {
+		const testsDirectory = getModuleTestsDirectory(moduleName);
+		const watcher = chokidar.watch(testsDirectory, {
 			ignoreInitial: true,
-			ignored: ['**/*.map', '**/dist/**'],
+			ignored: createWatchIgnoredMatcher([testsDirectory]),
 		});
 		watchers.push(watcher);
 
