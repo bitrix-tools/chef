@@ -303,6 +303,38 @@ describe('PlaywrightE2EStrategy error surfacing', function () {
 			assert.deepEqual(browsers, ['Chromium', 'Stand-data', 'Firefox']);
 		});
 
+		it('groups projects by the browser Playwright gives them, the config use included', async () => {
+			// The config's browserName wins over what devices[...] set: Playwright runs the
+			// "chromium" project in Firefox. The spec asserts that, without launching a browser.
+			fs.writeFileSync(
+				path.join(tmpDir, 'playwright.config.ts'),
+				"export default { testDir: './tests', use: { browserName: 'firefox' }, projects: ["
+				+ "{ name: 'chromium', use: { defaultBrowserType: 'chromium' } }, "
+				+ "{ name: 'webkit', use: { browserName: 'webkit' } }"
+				+ '] };',
+			);
+			fs.writeFileSync(
+				path.join(testsDir, 'projects.spec.ts'),
+				"import { test, expect } from '@playwright/test';\n"
+				+ "test('браузер проекта', async ({ browserName }, testInfo) => {\n"
+				+ "  expect(browserName).toBe(testInfo.project.name === 'webkit' ? 'webkit' : 'firefox');\n"
+				+ '});\n',
+			);
+
+			let browsers: string[] | undefined;
+			const result = await new PlaywrightE2EStrategy().run({
+				...options(),
+				onBegin: (info) => {
+					browsers = info.browsers;
+				},
+			});
+
+			assert.isEmpty(result.errors);
+			assert.deepEqual(browsers, ['Firefox', 'WebKit']);
+			assert.lengthOf(result.report.filter((token) => token.id === 'TEST_PASSED'), 2);
+			assert.isEmpty(result.report.filter((token) => token.id === 'TEST_FAILED'));
+		});
+
 		it('runs the implicit project of a config without projects', async () => {
 			writeConfig('');
 

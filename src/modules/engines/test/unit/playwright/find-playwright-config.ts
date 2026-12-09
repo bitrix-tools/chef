@@ -73,13 +73,17 @@ export type BrowserProjects = {
 // Playwright runs a project with no browser settings in Chromium.
 const PLAYWRIGHT_DEFAULT_BROWSER: BrowserType = 'chromium';
 
-// `browserName` wins over `defaultBrowserType` (what devices[...] set), as in Playwright.
-// A project named after a browser, with neither set, runs in that browser.
-function getProjectBrowser(project: PlaywrightProject): BrowserType | undefined
+// As in Playwright, the project's `use` is laid over the config's `use`, and `browserName`
+// wins over `defaultBrowserType` (what devices[...] set). A project named after a browser,
+// with neither set, runs in that browser. Without a project: the browser of the implicit
+// project Playwright makes for a config with no projects.
+function getProjectBrowser(config: PlaywrightTestConfig, project?: PlaywrightProject): BrowserType | undefined
 {
-	const browserName = project.use?.browserName
-		?? project.use?.defaultBrowserType
-		?? project.name;
+	const browserName = project?.use?.browserName
+		?? config.use?.browserName
+		?? project?.use?.defaultBrowserType
+		?? config.use?.defaultBrowserType
+		?? project?.name;
 
 	return KNOWN_BROWSERS[browserName ?? ''];
 }
@@ -93,9 +97,16 @@ function getDefaultProjects(config: PlaywrightTestConfig): PlaywrightProject[]
 
 export function getBrowsersFromConfig(config: PlaywrightTestConfig | null): BrowserType[]
 {
-	if (!config?.projects?.length)
+	if (!config)
 	{
 		return DEFAULT_BROWSERS;
+	}
+
+	if (!config.projects?.length)
+	{
+		const browser = getProjectBrowser(config);
+
+		return browser ? [browser] : DEFAULT_BROWSERS;
 	}
 
 	const defaultProjects = getDefaultProjects(config);
@@ -108,7 +119,7 @@ export function getBrowsersFromConfig(config: PlaywrightTestConfig | null): Brow
 
 	for (const project of defaultProjects)
 	{
-		const browser = getProjectBrowser(project);
+		const browser = getProjectBrowser(config, project);
 		if (browser)
 		{
 			browsers.add(browser);
@@ -136,7 +147,7 @@ export function getDefaultProjectsByBrowser(config: PlaywrightTestConfig): Brows
 
 	for (const project of defaultProjects)
 	{
-		const browser = getProjectBrowser(project) ?? PLAYWRIGHT_DEFAULT_BROWSER;
+		const browser = getProjectBrowser(config, project) ?? PLAYWRIGHT_DEFAULT_BROWSER;
 		const projects = groups.get(browser) ?? [];
 		projects.push(project.name as string);
 		groups.set(browser, projects);
