@@ -304,6 +304,25 @@ export default {
 };
 ```
 
+### CF2007 — Невалидные таргеты браузеров {#CF2007}
+
+browserslist не смог прочитать таргеты расширения. В сообщении указано, откуда взяты таргеты, и причина:
+
+```
+  [CF2007] Cannot read the browserslist config of ui/install/js/ui/buttons: `.browserlistrc` instead of `.browserslistrc` in /…/ui/install/js/ui/buttons
+  [CF2007] Invalid browser targets in ui/install/js/ui/buttons/.browserslistrc: Unknown browser chromium
+```
+
+Частые причины:
+- опечатка в имени файла: `.browserlistrc` или `browserlist` вместо `.browserslistrc` или `browserslist`;
+- в одной директории два конфига: `.browserslistrc` и `browserslist` или ключ `browserslist` в `package.json`;
+- неизвестный браузер или неверный запрос в `.browserslistrc`, `targets` в `bundle.config`, `enforce.targets` или `defaults.targets` в `chef.config`, переменной окружения `BROWSERSLIST`.
+
+**Как исправить:**
+
+- Переименуйте файл конфига или удалите лишний
+- Исправьте запрос — проверить его можно командой `npx browserslist "<запрос>"`
+
 ## CF3xxx — Тестирование {#test}
 
 ### CF3001 — Неизвестный тип браузера {#CF3001}

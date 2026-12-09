@@ -304,6 +304,25 @@ export default {
 };
 ```
 
+### CF2007 — Invalid Browser Targets {#CF2007}
+
+browserslist could not read the browser targets of the extension. The message names where the targets come from and the reason:
+
+```
+  [CF2007] Cannot read the browserslist config of ui/install/js/ui/buttons: `.browserlistrc` instead of `.browserslistrc` in /…/ui/install/js/ui/buttons
+  [CF2007] Invalid browser targets in ui/install/js/ui/buttons/.browserslistrc: Unknown browser chromium
+```
+
+Common causes:
+- a typo in the file name: `.browserlistrc` or `browserlist` instead of `.browserslistrc` or `browserslist`;
+- two configs in one directory: `.browserslistrc` and `browserslist`, or the `browserslist` key in `package.json`;
+- an unknown browser or a wrong query in `.browserslistrc`, `targets` in `bundle.config`, `enforce.targets` or `defaults.targets` in `chef.config`, or the `BROWSERSLIST` environment variable.
+
+**How to fix:**
+
+- Rename the config file or remove the extra one
+- Fix the query — check it with `npx browserslist "<query>"`
+
 ## CF3xxx — Testing {#test}
 
 ### CF3001 — Unknown Browser Type {#CF3001}
