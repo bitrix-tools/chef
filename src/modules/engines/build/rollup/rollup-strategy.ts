@@ -1455,6 +1455,9 @@ export class RollupBuildStrategy extends BuildStrategy
 				babelrc: false,
 				configFile: false,
 				compact: false,
+				// The check transforms a probe module before every file and only validates the helpers setup,
+				// which is fixed here.
+				skipPreflightCheck: true,
 				presets: [
 					[
 						presetEnv,
