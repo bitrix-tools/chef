@@ -10,7 +10,11 @@ export interface BrowserVersions
 export interface SupportRecord
 {
 	version_added?: string | boolean;
+	version_removed?: string | boolean;
 	prefix?: string;
+	alternative_name?: string;
+	flags?: unknown[];
+	partial_implementation?: boolean;
 }
 
 export interface CompatStatus
