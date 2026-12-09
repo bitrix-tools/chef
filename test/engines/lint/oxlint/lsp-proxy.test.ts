@@ -599,10 +599,14 @@ describe('oxlint language server with a document under a path that is not canoni
 		fs.writeFileSync(path.join(root, 'ext', 'bundle.config.js'), 'module.exports = {};\n');
 		fs.writeFileSync(path.join(root, '.oxlintrc.json'), JSON.stringify({ categories: { correctness: 'off' }, rules: { 'no-debugger': 'error' } }));
 		client = new Client(root);
+		// the server serves textDocument/diagnostic only to a client that declares pull diagnostics
 		await client.request('initialize', {
 			processId: process.pid,
 			rootUri: pathToFileURL(root).href,
-			capabilities: { workspace: { configuration: true } },
+			capabilities: {
+				workspace: { configuration: true, diagnostics: { refreshSupport: true } },
+				textDocument: { diagnostic: { dynamicRegistration: true } },
+			},
 		});
 		client.send({ method: 'initialized', params: {} });
 	});
