@@ -2,6 +2,7 @@ import {
 	compareBrowserVersions,
 	getReleaseOfVersionAdded,
 	isAddedInVersion,
+	isPreview,
 	isReleased,
 	measureVersionGap,
 } from './browser-version';
@@ -25,6 +26,62 @@ const versionGapMultiplier: Record<string, number> = {
 	safari: 12,
 };
 
+function toRecordList(records: SupportRecord | SupportRecord[]): SupportRecord[]
+{
+	return Array.isArray(records) ? records : [records];
+}
+
+function hasStandardName(record: SupportRecord): boolean
+{
+	return !record.prefix && !record.alternative_name;
+}
+
+/**
+ * Records are listed from the newest support statement to the oldest. A statement behind
+ * a flag or only in a preview release says nothing about stable releases, so it is skipped.
+ */
+function isStatementOfStableRelease(record: SupportRecord): boolean
+{
+	return !record.flags && !isPreview(record.version_added);
+}
+
+/**
+ * The statement that decides native support: the newest stable one under the standard name.
+ * A partial implementation counts as support.
+ */
+function findNativeRecord(list: SupportRecord[]): SupportRecord | undefined
+{
+	return list.find((record) => hasStandardName(record) && isStatementOfStableRelease(record));
+}
+
+/** Records under a vendor prefix or another name, used as a fallback when prefixes are allowed. */
+function findAlternativeRecords(list: SupportRecord[]): SupportRecord[]
+{
+	return list.filter((record) => !hasStandardName(record) && isStatementOfStableRelease(record));
+}
+
+/**
+ * A statement removed in a stable release no longer holds for the newest targets: only the minimum
+ * target version of each browser is known, and the targets reach the current releases.
+ */
+function isRemoved(record: SupportRecord): boolean
+{
+	const removed = record.version_removed;
+
+	return typeof removed === 'string' && isReleased(removed);
+}
+
+function isRecordSupporting(browser: string, record: SupportRecord, version: string): boolean
+{
+	const added = record.version_added;
+	if (typeof added !== 'string')
+	{
+		return added !== false;
+	}
+
+	return isAddedInVersion(browser, added, version) && !isRemoved(record);
+}
+
 function isBrowserSupported(
 	browser: string,
 	records: SupportRecord | SupportRecord[],
@@ -32,46 +89,17 @@ function isBrowserSupported(
 	withPrefixes: boolean,
 ): boolean
 {
-	const list = Array.isArray(records) ? records : [records];
-	const standard = list.find((r) => !r.prefix);
+	const list = toRecordList(records);
+	const native = findNativeRecord(list);
 
-	if (standard)
+	if (native && isRecordSupporting(browser, native, minVersion))
 	{
-		const added = standard.version_added;
-		const supportedNatively = typeof added === 'string'
-			? isAddedInVersion(browser, added, minVersion)
-			: added !== false;
-
-		if (supportedNatively)
-		{
-			return true;
-		}
-
-		// Not supported natively in the target — fall through to prefixed fallback check.
+		return true;
 	}
 
-	if (withPrefixes)
-	{
-		for (const record of list)
-		{
-			if (!record.prefix)
-			{
-				continue;
-			}
-
-			if (record.version_added === true)
-			{
-				return true;
-			}
-
-			if (typeof record.version_added === 'string' && isAddedInVersion(browser, record.version_added, minVersion))
-			{
-				return true;
-			}
-		}
-	}
-
-	return false;
+	// Not supported natively in the target — fall back to prefixed or renamed support.
+	return withPrefixes
+		&& findAlternativeRecords(list).some((record) => isRecordSupporting(browser, record, minVersion));
 }
 
 export function isSupported(entry: CompatEntry | undefined, targetMins: BrowserVersions, withPrefixes = false): boolean
@@ -123,11 +151,14 @@ export function getUnsupportedBrowsers(entry: CompatEntry | undefined, targetMin
 			continue;
 		}
 
-		const list = Array.isArray(browserSupport) ? browserSupport : [browserSupport];
-		const standard = list.find((r) => !r.prefix);
-		const added = standard?.version_added;
+		const native = findNativeRecord(toRecordList(browserSupport));
+		const added = native?.version_added;
+		const addedLater = typeof added === 'string'
+			&& isReleased(added)
+			&& !isAddedInVersion(browser, added, minVersion)
+			&& !isRemoved(native);
 
-		if (typeof added === 'string' && isReleased(added) && !isAddedInVersion(browser, added, minVersion))
+		if (addedLater)
 		{
 			unsupported.push(`${browserLabels[browser]} ${minVersion} (available from ${added})`);
 		}
@@ -148,19 +179,19 @@ function getRequiredVersion(entry: CompatEntry, browser: string, withPrefixes: b
 		return null;
 	}
 
-	const list = Array.isArray(records) ? records : [records];
-	const standard = list.find((r) => !r.prefix);
+	const list = toRecordList(records);
+	const native = findNativeRecord(list);
 
-	if (standard && typeof standard.version_added === 'string' && isReleased(standard.version_added))
+	if (native && typeof native.version_added === 'string' && isReleased(native.version_added))
 	{
-		return getReleaseOfVersionAdded(standard.version_added);
+		return getReleaseOfVersionAdded(native.version_added);
 	}
 
-	if (standard && !isReleased(standard.version_added) && withPrefixes)
+	if (list.some(hasStandardName) && withPrefixes)
 	{
-		for (const record of list)
+		for (const record of findAlternativeRecords(list))
 		{
-			if (record.prefix && typeof record.version_added === 'string' && isReleased(record.version_added))
+			if (typeof record.version_added === 'string' && isReleased(record.version_added))
 			{
 				return getReleaseOfVersionAdded(record.version_added);
 			}
@@ -192,10 +223,14 @@ export function calculateRisk(entry: CompatEntry | undefined, targetMins: Browse
 			continue;
 		}
 
-		const list = Array.isArray(browserSupport) ? browserSupport : [browserSupport];
-		const standard = list.find((r) => !r.prefix);
-		const hasNativeSupport = standard && isReleased(standard.version_added);
-		const hasPrefixedSupport = withPrefixes && list.some((r) => r.prefix && isReleased(r.version_added));
+		const list = toRecordList(browserSupport);
+		const native = findNativeRecord(list);
+		const hasNativeSupport = native
+			&& isReleased(native.version_added)
+			&& !isRemoved(native);
+		const hasPrefixedSupport = withPrefixes && findAlternativeRecords(list).some(
+			(record) => isReleased(record.version_added) && !isRemoved(record),
+		);
 
 		if (!hasNativeSupport && !hasPrefixedSupport)
 		{

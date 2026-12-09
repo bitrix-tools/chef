@@ -94,11 +94,19 @@ export function getReleaseOfVersionAdded(versionAdded: string): string | null
 }
 
 /**
+ * Checks whether a version of browser-compat-data means a preview release, not yet a stable one.
+ */
+export function isPreview(version: string | boolean | undefined): boolean
+{
+	return version === PREVIEW_VERSION;
+}
+
+/**
  * Checks whether `version_added` points to a stable release: `false` and "preview" do not.
  */
 export function isReleased(versionAdded: string | boolean | undefined): boolean
 {
-	return versionAdded !== false && versionAdded !== PREVIEW_VERSION;
+	return versionAdded !== false && !isPreview(versionAdded);
 }
 
 /**

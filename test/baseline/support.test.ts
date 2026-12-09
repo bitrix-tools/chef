@@ -36,6 +36,84 @@ describe('baseline / support', () => {
 		});
 	});
 
+	describe('choice of the support record', () => {
+		it('skips a newer preview record and reads the released one', () => {
+			const feature = entry({
+				safari: [{ version_added: 'preview' }, { version_added: '18.4', partial_implementation: true }],
+			});
+
+			assert.isTrue(isSupported(feature, { safari: '18.4' }));
+			assert.deepEqual(getUnsupportedBrowsers(feature, { safari: '17' }), ['Safari 17 (available from 18.4)']);
+			assert.strictEqual(calculateRisk(feature, { safari: '17' }).gapInfo, 'Safari 17 → 18.4');
+		});
+
+		it('counts a partial implementation as support', () => {
+			const feature = entry({ chrome: { version_added: '100', partial_implementation: true } });
+
+			assert.isTrue(isSupported(feature, { chrome: '109' }));
+		});
+
+		it('takes only the newest released record into account', () => {
+			const feature = entry({
+				chrome: [{ version_added: '120' }, { version_added: '100', partial_implementation: true }],
+			});
+
+			assert.deepEqual(getUnsupportedBrowsers(feature, { chrome: '109' }), ['Chrome 109 (available from 120)']);
+		});
+
+		it('does not count support behind a flag', () => {
+			const feature = entry({ chrome: { version_added: '100', flags: [{ name: 'feature' }] } });
+
+			assert.isFalse(isSupported(feature, { chrome: '109' }));
+			assert.deepEqual(getUnsupportedBrowsers(feature, { chrome: '109' }), ['Chrome 109']);
+			assert.strictEqual(calculateRisk(feature, { chrome: '109' }).unsupportedIn, 'Chrome');
+		});
+
+		it('skips a flagged record and reads the released one', () => {
+			const feature = entry({
+				chrome: [{ version_added: '130', flags: [{ name: 'feature' }] }, { version_added: '100' }],
+			});
+
+			assert.isTrue(isSupported(feature, { chrome: '109' }));
+		});
+
+		it('does not count a record removed in a stable release', () => {
+			const feature = entry({ chrome: { version_added: '99', version_removed: '113' } });
+
+			assert.isFalse(isSupported(feature, { chrome: '109' }));
+			assert.deepEqual(getUnsupportedBrowsers(feature, { chrome: '109' }), ['Chrome 109']);
+			assert.strictEqual(calculateRisk(feature, { chrome: '109' }).risk, 'high');
+		});
+
+		it('does not offer a version to update to for a removed record', () => {
+			const feature = entry({ firefox: { version_added: '153', version_removed: '155', partial_implementation: true } });
+
+			assert.deepEqual(getUnsupportedBrowsers(feature, { firefox: '115' }), ['Firefox 115']);
+		});
+
+		it('counts a record removed only in a preview release', () => {
+			const feature = entry({ chrome: { version_added: '99', version_removed: 'preview' } });
+
+			assert.isTrue(isSupported(feature, { chrome: '109' }));
+		});
+
+		it('reads a record under another name only as a fallback', () => {
+			const feature = entry({
+				safari: [{ version_added: '17.2' }, { version_added: '3.1', alternative_name: '-webkit-mask-box-image' }],
+			});
+
+			assert.isFalse(isSupported(feature, { safari: '16.4' }));
+			assert.isTrue(isSupported(feature, { safari: '16.4' }, true));
+		});
+
+		it('does not take a record under another name for native support', () => {
+			const feature = entry({ chrome: { version_added: '5', alternative_name: '-webkit-font-smoothing' } });
+
+			assert.isFalse(isSupported(feature, { chrome: '109' }));
+			assert.isTrue(isSupported(feature, { chrome: '109' }, true));
+		});
+	});
+
 	describe('ranged version_added "≤N"', () => {
 		const feature = entry({ chrome: { version_added: '≤80' } });
 
