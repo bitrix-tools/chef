@@ -79,6 +79,8 @@ type LiveLine = {
 	// Retries before this result (Playwright result.retry). > 0 = the test was flaky
 	// (passed) or kept failing (failed) across retries.
 	retries?: number;
+	// Reason given to test.skip('reason') for a skipped test, shown after "skipped".
+	skipReason?: string;
 	// Browsers accumulated up to (and including) the engine that produced this line,
 	// fixed at creation time. Every test run in every engine is its own line, so the
 	// tag grows down the list: [chromium] … [chromium · firefox] … [chromium · firefox · webkit].
@@ -125,6 +127,17 @@ function formatRetryTag(status: BrowserStatus, retries?: number): string
 		: `passed on attempt ${attempts}`;
 
 	return ' ' + chalk.yellow(`(${note})`);
+}
+
+/**
+ * "skipped" mark of a skipped test, followed by the reason given to test.skip('reason') when
+ * there is one. The reason is folded onto one line: the live viewport counts one row per line.
+ */
+function formatSkippedTag(skipReason?: string): string
+{
+	const reason = skipReason?.replace(/\s+/g, ' ').trim();
+
+	return chalk.yellow('skipped') + (reason ? chalk.dim(` — ${reason}`) : '');
 }
 
 // The live viewport hides the terminal cursor; a Ctrl+C mid-run kills the process without
@@ -574,7 +587,7 @@ export class TestReporter
 				this.#retried.add(fullPath);
 			}
 
-			this.#appendLine(status, fullPath, token.duration, browser, token.retries);
+			this.#appendLine(status, fullPath, token.duration, browser, token.retries, token.skipReason);
 
 			if (token.id === 'TEST_FAILED')
 			{
@@ -617,7 +630,14 @@ export class TestReporter
 		}
 	}
 
-	#appendLine(status: BrowserStatus, fullPath: string, duration?: number, browser?: string, retries?: number): void
+	#appendLine(
+		status: BrowserStatus,
+		fullPath: string,
+		duration?: number,
+		browser?: string,
+		retries?: number,
+		skipReason?: string,
+	): void
 	{
 		this.#ensureLiveViewport();
 
@@ -649,6 +669,7 @@ export class TestReporter
 			fullPath,
 			duration,
 			retries,
+			skipReason,
 			browsers,
 		};
 		this.#lines.push(live);
@@ -797,7 +818,7 @@ export class TestReporter
 
 	#formatLine(live: LiveLine): string
 	{
-		const { status, fullPath, duration, browsers, retries } = live;
+		const { status, fullPath, duration, browsers, retries, skipReason } = live;
 
 		// Each line is one finished run in one engine, so it shows its final status
 		// immediately — no pending "◌ waiting for the other browsers" state.
@@ -821,7 +842,7 @@ export class TestReporter
 
 		if (status === 'pending')
 		{
-			return `${PREFIX} ${chalk.yellow('○')} ${chalk.dim(fullPath)} ${chalk.yellow('skipped')}`;
+			return `${PREFIX} ${chalk.yellow('○')} ${chalk.dim(fullPath)} ${formatSkippedTag(skipReason)}`;
 		}
 
 		return '';
@@ -922,7 +943,7 @@ export class TestReporter
 	// view, but only the test's own title (the suite path is the heading above), indented.
 	#formatGroupedLine(live: LiveLine, isLive: boolean, indent: string): string
 	{
-		const { status, fullPath, duration, retries } = live;
+		const { status, fullPath, duration, retries, skipReason } = live;
 		const title = fullPath.split(' > ').at(-1) ?? fullPath;
 
 		const browsers = this.#browserTag(live, isLive);
@@ -942,7 +963,7 @@ export class TestReporter
 
 		if (status === 'pending')
 		{
-			return `${PREFIX}${indent}${chalk.yellow('○')} ${chalk.dim(title)} ${chalk.yellow('skipped')}`;
+			return `${PREFIX}${indent}${chalk.yellow('○')} ${chalk.dim(title)} ${formatSkippedTag(skipReason)}`;
 		}
 
 		return '';

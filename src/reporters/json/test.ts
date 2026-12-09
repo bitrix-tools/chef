@@ -58,6 +58,9 @@ export type BrowserTestResult = {
 	// Retries before this result. > 0 on a passed test means it failed at first and only
 	// passed on a retry — without it a "passed" here is indistinguishable from a clean run.
 	retries?: number,
+	// Reason given to test.skip('reason') for a skipped e2e test. Absent when no reason was
+	// given, and always for unit tests (Mocha's skip takes no reason).
+	skipReason?: string,
 };
 
 export type TestFailure = {
@@ -419,7 +422,7 @@ async function runE2E(target: E2eTarget, options: TestOptions): Promise<TestKind
 	return merger.finish(durationMs, [...result.consoleLogs]);
 }
 
-type Merger = {
+export type Merger = {
 	absorb(result: EngineTestResult, fallbackBrowser?: string): void,
 	finish(durationMs: number, consoleLogs: ConsoleLog[]): TestKindDetails,
 };
@@ -429,7 +432,7 @@ type Merger = {
  * Suite path is derived from the SUITE_START/SUITE_END stack — token.suite
  * isn't reliable across all strategies (mocha-wrapper does not populate it).
  */
-function createMerger(): Merger
+export function createMerger(): Merger
 {
 	const map = new Map<string, TestEntry>();
 	const browsers = new Set<string>();
@@ -518,6 +521,10 @@ function createMerger(): Merger
 				if (token.retries && token.retries > 0)
 				{
 					browserResult.retries = token.retries;
+				}
+				if (status === 'skipped' && token.skipReason)
+				{
+					browserResult.skipReason = token.skipReason;
 				}
 
 				entry.results[browser] = browserResult;
