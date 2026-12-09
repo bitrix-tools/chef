@@ -201,7 +201,8 @@ type BrowserTestResult = {
   failure?: TestFailure;
   retries?: number;                                 // сколько повторов понадобилось; > 0 у passed — тест нестабилен
   attachments?: { name: string; contentType: string; path: string }[];  // скриншоты, видео, trace
-  skipReason?: string;                              // у skipped e2e-теста: причина из test.skip('причина')
+  skipped?: boolean;                                // у listed (--list): тест будет пропущен
+  skipReason?: string;                              // у skipped или listed-пропускаемого e2e-теста: причина из test.skip('причина')
 };
 
 type TestFailure = {
@@ -219,6 +220,8 @@ type TestFailure = {
 Повторы считаются по итоговой попытке: тест, прошедший со второго раза, попадает в `passed` и в `flaky`, а упавший на всех попытках — в `failed`. Повторы включаются через `retries` в `playwright.config.ts` или опцию `--retries`.
 
 `skipReason` в `BrowserTestResult` — причина пропуска e2e-теста, переданная в `test.skip('причина')`, `test.skip(условие, 'причина')` или `test.fixme(...)`, в том числе на уровне `describe`. Хранится по браузерам: условный пропуск может сработать только в одном. Поля нет, если причина не указана, и у unit-тестов — `it.skip` и `this.skip()` в Mocha причину не принимают.
+
+С `--list` тесты не запускаются: у каждого браузера `status: 'listed'`, а тест, который будет пропущен, получает `skipped: true` и, если причина известна до запуска, `skipReason`. Известны только пропуски, которые Playwright вычисляет при загрузке файла: `test.skip('название', ...)` и `test.fixme(...)` (без причины), `test.skip(условие, 'причина')` в теле `describe`. Вызов в теле теста и `test.skip(({ browserName }) => ..., 'причина')` срабатывают только при запуске — в списке у такого теста `skipped` нет. У unit-тестов `skipped: true` ставят `it.skip` и `describe.skip`, причины нет. Подробнее — в [листинге без прогона](../testing#листинг-без-прогона).
 
 В корневом `extensions[].errors[]` для каждого упавшего теста создаётся запись с `frame`/`file`/`line`/`column` — без полного стек-трейса.
 

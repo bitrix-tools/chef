@@ -201,7 +201,8 @@ type BrowserTestResult = {
   failure?: TestFailure;
   retries?: number;                                 // retries it took; > 0 on a passed test means it is flaky
   attachments?: { name: string; contentType: string; path: string }[];  // screenshots, video, trace
-  skipReason?: string;                              // on a skipped e2e test: the reason from test.skip('reason')
+  skipped?: boolean;                                // on a listed test (--list): it will be skipped
+  skipReason?: string;                              // on a skipped e2e test, or a listed one that will be: the reason from test.skip('reason')
 };
 
 type TestFailure = {
@@ -219,6 +220,8 @@ By default unit tests run in **all** browsers configured in `playwright.config.t
 Retries are counted by the final attempt: a test that passed on a retry counts in both `passed` and `flaky`, one that failed every attempt counts in `failed`. Retries come from `retries` in `playwright.config.ts` or the `--retries` option.
 
 `skipReason` in `BrowserTestResult` is the reason an e2e test was skipped, as passed to `test.skip('reason')`, `test.skip(condition, 'reason')` or `test.fixme(...)`, including in a `describe` block. It is kept per browser: a conditional skip may apply to one browser only. The field is absent when no reason was given, and for unit tests — Mocha's `it.skip` and `this.skip()` take no reason.
+
+With `--list` the tests do not run: each browser has `status: 'listed'`, and a test that will be skipped gets `skipped: true` and, when the reason is known before the run, `skipReason`. Only skips Playwright works out while loading the file are known: `test.skip('title', ...)` and `test.fixme(...)` (without a reason), `test.skip(condition, 'reason')` in a `describe` body. A call in the test body and `test.skip(({ browserName }) => ..., 'reason')` act only when the test runs, so such a test has no `skipped` in the list. In unit tests `it.skip` and `describe.skip` set `skipped: true`, with no reason. See [listing without running](../testing#listing-without-running).
 
 For each failed test a record lands in `extensions[].errors[]` with `frame`/`file`/`line`/`column` — without a full stack trace.
 
