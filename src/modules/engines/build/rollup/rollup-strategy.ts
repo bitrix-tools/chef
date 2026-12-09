@@ -34,7 +34,7 @@ import bannerPlugin from './plugins/banner';
 import isolateTestFilesPlugin from './plugins/isolate-test-files';
 import escapeLineSeparatorsPlugin from './plugins/escape-line-separators';
 
-import type { ParsedCommandLine } from 'typescript/unstable/sync';
+import type { ParsedCommandLine } from 'typescript/sync';
 import type {
 	BuildDiagnostic,
 	BuildResult,
@@ -1304,7 +1304,7 @@ export class RollupBuildStrategy extends BuildStrategy
 			rootDir: Environment.getRoot() ?? undefined,
 		});
 
-		let compilerOptions: import('typescript/unstable/sync').CompilerOptions | undefined;
+		let compilerOptions: import('typescript/sync').CompilerOptions | undefined;
 		if (typeof tsConfigPath === 'string' && tsConfigPath.length > 0)
 		{
 			const tsConfig = await this.#loadTsConfig(tsConfigPath, options.packageRoot);

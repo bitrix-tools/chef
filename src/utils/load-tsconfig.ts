@@ -3,7 +3,7 @@ import * as path from 'node:path';
 
 import { getTypeScriptApi } from './typescript-api';
 
-import type { API, ParsedCommandLine } from 'typescript/unstable/sync';
+import type { API, ParsedCommandLine } from 'typescript/sync';
 
 type RawTsConfig = {
 	extends?: string | string[];

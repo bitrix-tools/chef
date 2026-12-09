@@ -275,7 +275,7 @@ chef test e2e ui.buttons --update-snapshots   # Опции Playwright уходя
 
 ## Требования
 
-- Node.js >= 22
+- Node.js 22.22.2+, 24.15+ или 26+
 - Проект на Bitrix или директория с исходниками модуля
 
 <br>

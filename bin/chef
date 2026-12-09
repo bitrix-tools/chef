@@ -27,5 +27,5 @@ if (fs.existsSync(path.resolve(import.meta.dirname, '../dist/cli.js')))
 }
 else
 {
-		require('../src/cli.ts');
+		await import('../src/cli.ts');
 }

@@ -392,7 +392,7 @@ Examples:
 
 ## Requirements
 
-- Node.js >= 22
+- Node.js 22.22.2+, 24.15+ or 26+
 - Bitrix project or module source directory
 
 <br>

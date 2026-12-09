@@ -292,4 +292,4 @@ See [TypeScript](/en/guide/typescript) for details.
 6. **Update CI/CD**
    - Replace `bitrix build` → `chef build`
    - Replace `bitrix test` → `chef test`
-   - Ensure Node.js >= 22
+   - Ensure Node.js 22.22.2+, 24.15+ or 26+

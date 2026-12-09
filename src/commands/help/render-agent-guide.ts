@@ -1,7 +1,7 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 
-import { commandRegistry, loadCommand } from '../command-registry';
+import { commandRegistry } from '../command-registry';
 import { CF } from '../../diagnostics/diagnostic-codes';
 import { getChefRoot } from '../../utils/chef-root';
 import { getChefVersion } from '../../utils/chef-version';
@@ -63,7 +63,7 @@ async function renderCommands(): Promise<string>
 
 	for (const entry of commandRegistry)
 	{
-		appendCommand(lines, await loadCommand(entry), 'chef', '');
+		appendCommand(lines, await entry.load(), 'chef', '');
 	}
 
 	return lines.join('\n');

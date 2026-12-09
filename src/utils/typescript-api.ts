@@ -1,4 +1,4 @@
-import type { API, Diagnostic } from 'typescript/unstable/sync';
+import type { API, Diagnostic } from 'typescript/sync';
 
 let apiPromise: Promise<API> | null = null;
 
@@ -9,7 +9,7 @@ let apiPromise: Promise<API> | null = null;
  */
 export function getTypeScriptApi(): Promise<API>
 {
-	apiPromise ??= import('typescript/unstable/sync').then(({ API }) => {
+	apiPromise ??= import('typescript/sync').then(({ API }) => {
 		return new API({ cwd: process.cwd() });
 	});
 

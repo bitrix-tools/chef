@@ -47,7 +47,7 @@ function createSiblingExtension(params: {
 async function emitConsumer(
 	consumer: { packageRoot: string; input: string },
 	namespace: string,
-	compilerOptions?: import('typescript/unstable/sync').CompilerOptions,
+	compilerOptions?: import('typescript/sync').CompilerOptions,
 	extensionName?: string,
 ): Promise<{ content: string; outputPath: string; diagnostics: Awaited<ReturnType<DeclarationEmitter['emit']>> }>
 {

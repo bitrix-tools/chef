@@ -12,7 +12,7 @@ export interface DeclarationEmitOptions
 	extensionName?: string;
 	mode?: DeclarationMode;
 	moduleName?: string;
-	compilerOptions?: import('typescript/unstable/sync').CompilerOptions;
+	compilerOptions?: import('typescript/sync').CompilerOptions;
 }
 
 export class DeclarationEmitter

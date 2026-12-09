@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { createFilter } from '@rollup/pluginutils';
 
 import type { Plugin, TransformPluginContext } from 'rollup';
-import type { CompilerOptions, Diagnostic } from 'typescript/unstable/sync';
+import type { CompilerOptions, Diagnostic, RawCompilerOptions } from 'typescript/sync';
 import type { BuildDiagnostic } from '../../build-types';
 
 import { CF } from '../../../../../diagnostics/diagnostic-codes';
@@ -88,10 +88,10 @@ export async function checkTypes(options: TypeCheckOptions): Promise<TypeCheckRe
 	}
 
 	const api = await getTypeScriptApi();
-	const { DiagnosticCategory, ModuleKind, ModuleResolutionKind } = await import('typescript/unstable/sync');
-	const { ScriptTarget } = await import('typescript/unstable/ast');
+	const { DiagnosticCategory, ModuleKind, ModuleResolutionKind } = await import('typescript/sync');
+	const { ScriptTarget } = await import('typescript/ast');
 
-	const typeCheckCompilerOptions: CompilerOptions = {
+	const typeCheckCompilerOptions: RawCompilerOptions = {
 		// TS 6+ reports side-effect imports it cannot resolve (TS2882). Bitrix extensions import
 		// CSS-only extensions this way (`import 'ui.forms'`) and leave them to the bundler.
 		noUncheckedSideEffectImports: false,
@@ -171,8 +171,8 @@ export async function checkTypes(options: TypeCheckOptions): Promise<TypeCheckRe
 export default async function typescriptPlugin(options: TypeScriptPluginOptions): Promise<Plugin>
 {
 	const api = await getTypeScriptApi();
-	const { DiagnosticCategory, ModuleKind, ModuleResolutionKind } = await import('typescript/unstable/sync');
-	const { ScriptTarget } = await import('typescript/unstable/ast');
+	const { DiagnosticCategory, ModuleKind, ModuleResolutionKind } = await import('typescript/sync');
+	const { ScriptTarget } = await import('typescript/ast');
 
 	const {
 		packageRoot,
@@ -190,7 +190,7 @@ export default async function typescriptPlugin(options: TypeScriptPluginOptions)
 	// affect a single-file transpile, and `paths` holds every alias of the project (thousands of
 	// entries in a large repository), so they are left out.
 	const { paths, types, ...transpileBaseOptions } = compilerOptions;
-	const transpileCompilerOptions: CompilerOptions = {
+	const transpileCompilerOptions: RawCompilerOptions = {
 		...transpileBaseOptions,
 		target: ScriptTarget.ESNext,
 		module: ModuleKind.ESNext,
