@@ -90,7 +90,7 @@ type JsonSummary = {
 ```ts
 type JsonErrorPayload = {
   code: string;          // код из таблицы CF либо rule id линтера
-  message: string;
+  message: string;       // текст без имени плагина и пути с позицией — они в file, line, column
   file?: string;         // абсолютный путь, где есть локация
   line?: number;
   column?: number;
