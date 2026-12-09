@@ -1,98 +1,18 @@
 import { escapeRegExp } from '../../../../../utils/escape-reg-exp';
 
-import type { Plugin } from 'rollup';
-
 /**
- * Rollup plugin that applies Babel class transformation plugins
- * only to files containing class declarations matching the given names.
+ * Creates a filter for the Babel Rollup plugin that accepts only modules
+ * declaring a class with one of the given names.
  */
-export default function filterClassTransform(options: {
-	classNames: string[];
-	extensions: string[];
-}): Plugin
+export function createClassSourceFilter(classNames: string[]): (id: string, code: string) => boolean
 {
-	const classNameSet = new Set(options.classNames);
-	const extensionSet = new Set(options.extensions);
-
 	const classPattern = new RegExp(
 		`(?:^|\\n)\\s*(?:export\\s+(?:default\\s+)?)?class\\s+(${
-			options.classNames.map(escapeRegExp).join('|')
+			classNames.map(escapeRegExp).join('|')
 		})\\b`,
 	);
 
-	let babelTransform: ((code: string, id: string) => Promise<{ code: string; map: any } | null>) | null = null;
-
-	return {
-		name: 'filter-class-transform',
-
-		async transform(code, id)
-		{
-			const ext = '.' + id.split('.').pop();
-			if (!extensionSet.has(ext))
-			{
-				return null;
-			}
-
-			if (!classPattern.test(code))
-			{
-				return null;
-			}
-
-			if (!babelTransform)
-			{
-				babelTransform = await createBabelTransform(classNameSet);
-			}
-
-			return babelTransform(code, id);
-		},
-	};
-}
-
-async function createBabelTransform(classNames: Set<string>): Promise<(code: string, id: string) => Promise<{ code: string; map: any } | null>>
-{
-	const [
-		babel,
-		{ default: externalHelpersPlugin },
-		{ default: transformClassProperties },
-		{ default: transformPrivateMethods },
-		{ default: transformPrivatePropertyInObject },
-		{ default: transformClasses },
-	] = await Promise.all([
-		import('@babel/core'),
-		import('@babel/plugin-external-helpers'),
-		import('@babel/plugin-transform-class-properties'),
-		import('@babel/plugin-transform-private-methods'),
-		import('@babel/plugin-transform-private-property-in-object'),
-		import('@babel/plugin-transform-classes'),
-	]);
-
-	return async (code: string, id: string) => {
-		const result = await babel.transformAsync(code, {
-			filename: id,
-			babelrc: false,
-			configFile: false,
-			compact: false,
-			sourceMaps: true,
-			plugins: [
-				externalHelpersPlugin,
-				createClassFilterPlugin(classNames),
-				transformClassProperties,
-				transformPrivateMethods,
-				transformPrivatePropertyInObject,
-				transformClasses,
-			],
-		});
-
-		if (!result?.code)
-		{
-			return null;
-		}
-
-		return {
-			code: result.code,
-			map: result.map,
-		};
-	};
+	return (id: string, code: string) => classPattern.test(code);
 }
 
 /**
@@ -103,15 +23,17 @@ async function createBabelTransform(classNames: Set<string>): Promise<(code: str
  * transform-classes runs, and calling path.skip() on non-matching classes.
  * This prevents subsequent visitors from processing these nodes.
  */
-function createClassFilterPlugin(classNames: Set<string>): any
+export function createClassFilterPlugin(classNames: string[]): any
 {
+	const classNameSet = new Set(classNames);
+
 	return {
 		visitor: {
 			// eslint-disable-next-line @typescript-eslint/naming-convention
 			'ClassDeclaration|ClassExpression'(path: any)
 			{
 				const name = getClassName(path);
-				if (!name || !classNames.has(name))
+				if (!name || !classNameSet.has(name))
 				{
 					path.skip();
 				}

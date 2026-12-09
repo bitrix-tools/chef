@@ -11,6 +11,7 @@ import { PhpConfigManager } from '../../src/modules/config/php/php-config-manage
 import { DeclarationEmitter } from '../../src/modules/engines/build/declaration-emitter';
 import { transformIifeLine } from '../../src/modules/engines/build/rollup/plugins/safe-namespaces';
 import { transformClassesStrategy } from '../../src/modules/config/bundle/strategies/transform-classes-strategy';
+import { createClassSourceFilter } from '../../src/modules/engines/build/rollup/plugins/filter-class-transform';
 import { getSemanticErrors } from '../test-utils/semantic-errors';
 
 import type { OutputChunk } from 'rollup';
@@ -1035,6 +1036,22 @@ return [
 			assert.include(content, 'class EventEmitter', 'EventEmitter should remain native');
 			assert.include(content, 'class BaseEvent', 'BaseEvent should remain native');
 			assert.notInclude(content, 'babelHelpers.classCallCheck', 'Should not use babel class helpers');
+		});
+
+		describe('class source filter', () => {
+			const filter = createClassSourceFilter(['EventEmitter', 'BaseEvent']);
+
+			it('should accept modules declaring a listed class', () => {
+				assert.isTrue(filter('event-emitter.js', 'export default class EventEmitter {}'));
+				assert.isTrue(filter('base-event.js', 'import x from "x";\nexport class BaseEvent extends x {}'));
+				assert.isTrue(filter('local.js', '\tclass EventEmitter {}'));
+			});
+
+			it('should reject modules without listed classes', () => {
+				assert.isFalse(filter('user-service.js', 'export class UserService {}'));
+				assert.isFalse(filter('emitter.js', 'export class EventEmitterFactory {}'));
+				assert.isFalse(filter('usage.js', 'new EventEmitter();'));
+			});
 		});
 
 		describe('config strategy', () => {

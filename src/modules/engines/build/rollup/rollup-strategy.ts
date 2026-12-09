@@ -1468,10 +1468,26 @@ export class RollupBuildStrategy extends BuildStrategy
 
 		if (Array.isArray(options.transformClasses))
 		{
-			const { default: filterClassTransform } = await import('./plugins/filter-class-transform');
-			result.push(filterClassTransform({
-				classNames: options.transformClasses,
+			const {
+				createClassSourceFilter,
+				createClassFilterPlugin,
+			} = await import('./plugins/filter-class-transform');
+
+			result.push(babelPlugin({
+				babelHelpers: 'external',
 				extensions,
+				filter: createClassSourceFilter(options.transformClasses),
+				babelrc: false,
+				configFile: false,
+				compact: false,
+				// The check transforms a probe module before every file and only validates the helpers setup,
+				// which is fixed here.
+				skipPreflightCheck: true,
+				plugins: [
+					externalHelpersPlugin,
+					createClassFilterPlugin(options.transformClasses),
+					...await this.#loadClassTransformPlugins(),
+				],
 			}));
 		}
 
