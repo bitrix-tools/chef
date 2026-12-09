@@ -110,6 +110,14 @@ chef test vendor.my-extension -w
      ✓ opens the dialog  (passed on attempt 2)   [Chromium ✓]
 ```
 
+У пропущенного e2e-теста рядом со `skipped` выводится причина из `test.skip('причина')`,
+`test.skip(условие, 'причина')` или `test.fixme(...)`. У unit-тестов причины нет: `it.skip` и
+`this.skip()` в Mocha её не принимают.
+
+```
+     ○ opens the dialog skipped — нужен стенд с порталом
+```
+
 В итоговой сводке flaky-тесты выносятся отдельной цифрой — после общего числа, потому что
 они уже посчитаны в `passed` и не образуют четвёртую категорию:
 

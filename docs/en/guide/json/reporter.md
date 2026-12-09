@@ -108,6 +108,8 @@ chef test 'ui.*' --reporter json \
 
 For `chef test` only. Instead of JSON it prints TeamCity service messages (`##teamcity[testStarted ...]`). Used in TeamCity CI.
 
+A skipped test is reported as `testIgnored`; its `message` is the reason from `test.skip('reason')`, or `skipped` when none was given.
+
 ```bash
 chef test main.core --reporter teamcity
 ```

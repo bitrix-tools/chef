@@ -201,6 +201,7 @@ type BrowserTestResult = {
   failure?: TestFailure;
   retries?: number;                                 // сколько повторов понадобилось; > 0 у passed — тест нестабилен
   attachments?: { name: string; contentType: string; path: string }[];  // скриншоты, видео, trace
+  skipReason?: string;                              // у skipped e2e-теста: причина из test.skip('причина')
 };
 
 type TestFailure = {
@@ -216,6 +217,8 @@ type TestFailure = {
 По умолчанию unit-тесты прогоняются во **всех** браузерах из `playwright.config.ts`, кроме проектов с `default: false`. `--project chromium` сужает до одного.
 
 Повторы считаются по итоговой попытке: тест, прошедший со второго раза, попадает в `passed` и в `flaky`, а упавший на всех попытках — в `failed`. Повторы включаются через `retries` в `playwright.config.ts` или опцию `--retries`.
+
+`skipReason` в `BrowserTestResult` — причина пропуска e2e-теста, переданная в `test.skip('причина')`, `test.skip(условие, 'причина')` или `test.fixme(...)`, в том числе на уровне `describe`. Хранится по браузерам: условный пропуск может сработать только в одном. Поля нет, если причина не указана, и у unit-тестов — `it.skip` и `this.skip()` в Mocha причину не принимают.
 
 В корневом `extensions[].errors[]` для каждого упавшего теста создаётся запись с `frame`/`file`/`line`/`column` — без полного стек-трейса.
 
