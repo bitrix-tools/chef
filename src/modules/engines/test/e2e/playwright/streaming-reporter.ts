@@ -45,6 +45,10 @@ export default class StreamingReporter implements Reporter
 					line: test.location?.line,
 					// test.skip()/fixme() → expectedStatus 'skipped'; mark it in the listing.
 					pending: test.expectedStatus === 'skipped',
+					// Only skips decided while the file loads are known here (a declared
+					// test.skip(title, body), test.skip(condition, 'reason') in a describe
+					// block); a call inside the test body or with a callback runs later.
+					skipReason: findSkipReason(test),
 				});
 			}
 			return;

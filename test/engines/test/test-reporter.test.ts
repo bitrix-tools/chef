@@ -733,5 +733,19 @@ describe('TestReporter', () => {
 			// The counts come back on the result, split into runnable vs skipped.
 			assert.deepEqual(result.listing, { total: 2, runnable: 1, skipped: 1 });
 		});
+
+		it('shows the skip reason of a listed test that will be skipped', () => {
+			const reporter = createReporter();
+
+			reporter.handleToken({ id: 'TEST_LISTED', title: 'с причиной', suite: ['S'], pending: true, skipReason: 'нужен стенд' });
+			reporter.handleToken({ id: 'TEST_LISTED', title: 'без причины', suite: ['S'], pending: true });
+
+			output = '';
+			reporter.finish();
+
+			const plain = stripAnsi(output);
+			assert.match(plain, /○ с причиной skipped — нужен стенд$/m);
+			assert.match(plain, /○ без причины skipped$/m);
+		});
 	});
 });

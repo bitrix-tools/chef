@@ -45,6 +45,7 @@ chef (`@bitrix/chef`) builds, type-checks, lints and tests Bitrix JS extensions.
 - Exit codes are the same with and without `--reporter json`: `0` — success, `1` — errors (build, lint, type check, tests, an extension not found), `2` — incompatible options. `chef diag` also exits with `1` when it finds problems, but with `--reporter json` only when the check could not run. A stopped `--watch` exits with `130` (`SIGINT`) or `143` (`SIGTERM`).
 - Every error and warning carries a `CFxxxx` code — see "Error codes" below.
 - A skipped e2e test carries the reason given to `test.skip('reason')`, `test.skip(condition, 'reason')` or `test.fixme(...)`: `skipReason` of its per-browser result with `--reporter json`, the `testIgnored` message with `--reporter teamcity`, after `skipped` in the regular output. Unit tests have no skip reason: Mocha's `it.skip` and `this.skip()` take none.
+- `--list` marks a test that will be skipped (`skipped: true` in its per-browser result with `--reporter json`) only when the skip is decided while the file loads: `test.skip(title, body)`, `test.fixme(title, body)`, `test.skip(condition, 'reason')` in a describe block (with its `skipReason`), Mocha's `it.skip` / `describe.skip`. A skip called in the test body or with a callback (`test.skip(({ browserName }) => …, 'reason')`) is evaluated only when the test runs, so the list shows that test as runnable.
 
 ## Commands
 

@@ -50,8 +50,8 @@ export type TestToken = {
 	// TEST_LISTED only: the test is skipped (test.skip/fixme / it.skip) — shown as skipped
 	// in the listing rather than as a regular pending run.
 	pending?: boolean;
-	// TEST_PENDING only: the reason passed to test.skip('reason') in e2e. Mocha's it.skip /
-	// this.skip() take no reason, so unit tokens never carry it.
+	// TEST_PENDING, and TEST_LISTED with pending: the reason passed to test.skip('reason') in
+	// e2e. Mocha's it.skip / this.skip() take no reason, so unit tokens never carry it.
 	skipReason?: string;
 	showDiff?: boolean;
 	actual?: unknown;
