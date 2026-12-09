@@ -23,11 +23,17 @@ class Client
 	// answer workspace/configuration with an error, like an editor that cannot
 	configurationFails = false;
 
-	constructor(cwd: string, args: string[] = ['--lsp'])
+	constructor(cwd: string, args: string[] = ['--lsp'], options: { env?: NodeJS.ProcessEnv; readStderr?: boolean } = {})
 	{
 		const bin = path.resolve('bin', 'chef-oxlint');
-		this.#process = spawn(process.execPath, [bin, ...args], { cwd, stdio: ['pipe', 'pipe', 'ignore'] });
+		const stderr = options.readStderr ? 'pipe' : 'ignore';
+		this.#process = spawn(process.execPath, [bin, ...args], { cwd, env: options.env, stdio: ['pipe', 'pipe', stderr] });
 		this.#process.stdout.on('data', (chunk: Buffer) => this.#receive(chunk));
+	}
+
+	get stderr(): NodeJS.ReadableStream
+	{
+		return this.#process.stderr;
 	}
 
 	#receive(chunk: Buffer): void
@@ -622,5 +628,43 @@ describe('oxlint language server with a document under a path that is not canoni
 		const responses = await Promise.all([flowUri, unsavedUri].map((uri) => client.request('textDocument/diagnostic', { textDocument: { uri } })));
 
 		assert.deepEqual(responses.map((response) => response.result.items.map((d: { code: string }) => d.code)), [['eslint(no-debugger)'], ['eslint(no-debugger)']]);
+	});
+});
+
+describe('oxlint language server with an editor that reads its stderr slowly', function ()
+{
+	this.timeout(60000);
+
+	const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'chef-oxlint-lsp-stderr-test-')));
+	const filePaths = Array.from({ length: 200 }, (_, index) => path.join(root, 'ext', 'src', `file-${index}.js`));
+	const uris = filePaths.map((filePath) => pathToFileURL(filePath).href);
+
+	after(() => {
+		fs.rmSync(root, { recursive: true, force: true });
+	});
+
+	it('loses none of the log the native server writes to stderr', async () => {
+		fs.mkdirSync(path.join(root, 'ext', 'src'), { recursive: true });
+		const client = new Client(root, ['--lsp'], { env: { ...process.env, OXC_LOG: 'trace' }, readStderr: true });
+		const log: Buffer[] = [];
+		client.stderr.pause();
+
+		await client.request('initialize', { processId: process.pid, rootUri: pathToFileURL(root).href, capabilities: {} });
+		client.send({ method: 'initialized', params: {} });
+		for (const uri of uris)
+		{
+			client.send({ method: 'textDocument/didOpen', params: { textDocument: { uri, languageId: 'javascript', version: 1, text: 'debugger;\n' } } });
+		}
+
+		// an editor busy for a while: the log of these documents is many times larger than a pipe holds
+		await new Promise((resolve) => setTimeout(resolve, 2000));
+		client.stderr.on('data', (chunk: Buffer) => log.push(chunk));
+		client.stderr.resume();
+		await Promise.all(uris.map((uri) => client.waitForDiagnostics(uri)));
+		await client.stop();
+
+		// the server logs every file it lints, the files linted while nobody read the log included
+		const text = Buffer.concat(log).toString('utf-8');
+		assert.deepEqual(filePaths.filter((filePath) => !text.includes(` lint ${filePath}\n`)), []);
 	});
 });

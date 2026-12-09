@@ -83,6 +83,12 @@ if (!process.stdout.isTTY)
 	process.stdin._handle?.setBlocking?.(true);
 	process.stdout._handle?.setBlocking?.(true);
 }
+// Node makes a piped stderr non-blocking, and the native side drops what it writes there
+// (logs of OXC_LOG, panics) once the pipe is full
+if (!process.stderr.isTTY)
+{
+	process.stderr._handle?.setBlocking?.(true);
+}
 // the LSP messages go to stdout from the native side: output of JS plugins goes to stderr
 process.stdout.write = process.stderr.write.bind(process.stderr);
 
