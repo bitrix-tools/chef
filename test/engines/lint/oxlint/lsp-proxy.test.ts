@@ -635,7 +635,7 @@ describe('oxlint language server with an editor that reads its stderr slowly', f
 {
 	this.timeout(60000);
 
-	const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'chef-oxlint-lsp-stderr-test-')));
+	const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'chef-oxlint-lsp-stderr-test-')));
 	const filePaths = Array.from({ length: 200 }, (_, index) => path.join(root, 'ext', 'src', `file-${index}.js`));
 	const uris = filePaths.map((filePath) => pathToFileURL(filePath).href);
 
@@ -663,8 +663,9 @@ describe('oxlint language server with an editor that reads its stderr slowly', f
 		await Promise.all(uris.map((uri) => client.waitForDiagnostics(uri)));
 		await client.stop();
 
-		// the server logs every file it lints, the files linted while nobody read the log included
+		// the server logs every file it lints, the files linted while nobody read the log included;
+		// on Windows it writes the paths with forward slashes
 		const text = Buffer.concat(log).toString('utf-8');
-		assert.deepEqual(filePaths.filter((filePath) => !text.includes(` lint ${filePath}\n`)), []);
+		assert.deepEqual(filePaths.filter((filePath) => !text.includes(` lint ${filePath.replaceAll(path.sep, '/')}\n`)), []);
 	});
 });
