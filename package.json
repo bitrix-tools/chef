@@ -94,7 +94,7 @@
     "postcss": "^8.5.34",
     "prettier": "^3.10.2",
     "prettier-plugin-brace-style": "^0.10.4",
-    "rollup": "^4.70.0",
+    "rollup": "^4.70.2",
     "svgo": "^4.1.0",
     "terser": "^5.51.4",
     "text-table": "^0.2.0",
