@@ -39,6 +39,7 @@ describe('CF diagnostic codes', () => {
 
 	it('should have environment codes in CF5xxx range', () => {
 		assert.match(CF.OUTSIDE_PROJECT_ROOT, /^CF5\d{3}$/);
+		assert.match(CF.UNSUPPORTED_NODE_VERSION, /^CF5\d{3}$/);
 	});
 
 	it('should have internal codes in CF9xxx range', () => {
