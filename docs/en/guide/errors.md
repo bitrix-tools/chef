@@ -374,6 +374,22 @@ cd /path/to/project
 chef build ui.buttons
 ```
 
+### CF5006 — Unsupported Node.js Version {#CF5006}
+
+Chef checks the Node.js version on start.
+
+- Below Node.js 22.12 chef does not start: it prints an error and exits with code 1.
+- When the version is not among the supported ones (22.22.2+, 24.15+ or 26+), chef prints a warning to stderr and goes on. Some dependencies only target the supported versions, so chef may fail in an unexpected place.
+
+```
+[CF5006] chef needs Node.js 22.12.0 or newer, but runs on v22.9.0. Supported versions: ^22.22.2 || ^24.15.0 || >=26.0.0. Update Node.js.
+[CF5006] Node.js v24.3.0 is not supported by chef and it may fail. Supported versions: ^22.22.2 || ^24.15.0 || >=26.0.0. Update Node.js.
+```
+
+**How to fix:**
+
+Update Node.js to a supported version and check it with `node --version`.
+
 ## CF9xxx — Internal Errors {#internal}
 
 Errors with `CF9xxx` codes indicate internal Chef problems. They are not caused by your code.
