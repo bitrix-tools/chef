@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.6.1 <Badge type="tip" text="12/10/2026" />
+
+Building TypeScript extensions is faster. During `.d.ts` generation, the check whether the declarations inline types of sibling extensions now sends its requests to the compiler in batches instead of one request per pair of types. `tsconfig.json` with its whole `extends` chain is read once per run instead of separately for type checking, transpilation and declaration generation; changes to any config of the chain are still picked up. The build output does not change.
+
 ## v2.6.0 <Badge type="tip" text="12/10/2026" />
 
 chef dependencies are updated to their new versions, and chef now needs Node.js 22.22.2+, 24.15+ or 26+. On start chef checks the Node.js version: below 22.12 it does not start and reports error `CF5006` (it used to fail with an unclear internal error), on other unsupported versions it prints a `CF5006` warning to stderr and goes on. `chef-oxlint` no longer crashes on Node.js 26 when stdin is closed. oxlint is updated to 1.97, and some rules find more errors: for example, `unicorn/explicit-length-check` reports `length <= 0`. Playwright is updated to 1.65: projects without their own Playwright need to run `npx playwright install` once before unit tests.
