@@ -993,15 +993,21 @@ class SymbolCollector
 		// Strict identity (`===`) doesn't survive the round-trip through declaration emit
 		// (the literal is reconstructed as a fresh anonymous type), and string comparison
 		// breaks on render differences like `Readonly<{...}>` vs the expanded `{readonly ...}`.
-		for (const candidate of candidates)
-		{
-			if (this.#checker.isTypeAssignableTo(type, candidate.type) && this.#checker.isTypeAssignableTo(candidate.type, type))
-			{
-				return { siblingName: candidate.siblingName, symbolName: candidate.symbolName };
-			}
-		}
+		// Each check is a round trip to the compiler process, so the checks against all
+		// candidates go in one batch per direction.
+		const assignableToCandidate = this.#api.batch(
+			...candidates.map((candidate) => this.#checker.isTypeAssignableTo.gen(type, candidate.type)),
+		);
+		const forwardMatches = candidates.filter((candidate, index) => assignableToCandidate[index]);
+		if (forwardMatches.length === 0) return null;
 
-		return null;
+		const candidateAssignableToType = this.#api.batch(
+			...forwardMatches.map((candidate) => this.#checker.isTypeAssignableTo.gen(candidate.type, type)),
+		);
+		const match = forwardMatches.find((candidate, index) => candidateAssignableToType[index]);
+		if (!match) return null;
+
+		return { siblingName: match.siblingName, symbolName: match.symbolName };
 	}
 
 	#registerSiblingsFromSourceImports(): void
