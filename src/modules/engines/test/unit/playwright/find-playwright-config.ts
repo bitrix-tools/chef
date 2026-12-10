@@ -1,5 +1,7 @@
 import { pathToFileURL } from 'node:url';
 
+import { tsImport } from 'tsx/esm/api';
+
 import { FileFinder } from '../../../../../utils/file-finder';
 
 import type { PlaywrightTestConfig } from '@playwright/test';
@@ -44,7 +46,7 @@ export async function findPlaywrightConfig(packageRoot: string, projectRoot: str
 	let configModule;
 	try
 	{
-		configModule = await import(pathToFileURL(configPath).href);
+		configModule = await tsImport(pathToFileURL(configPath).href, import.meta.url);
 	}
 	catch (error)
 	{

@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import picomatch from 'picomatch';
+import { tsImport } from 'tsx/esm/api';
 
 import { FileFinder } from '../../../../utils/file-finder';
 
@@ -52,7 +53,7 @@ export async function createProjectIgnoreFilter(configPath: string): Promise<(fi
 	}
 	else
 	{
-		patterns = (await import(pathToFileURL(configPath).href)).default?.ignorePatterns;
+		patterns = (await tsImport(pathToFileURL(configPath).href, import.meta.url)).default?.ignorePatterns;
 	}
 
 	if (!Array.isArray(patterns) || patterns.length === 0)

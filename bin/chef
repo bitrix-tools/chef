@@ -34,13 +34,14 @@ if (nodeVersionCheck.status !== 'ok')
 	}
 }
 
-require('tsx').globalPreload();
-
 if (fs.existsSync(path.resolve(import.meta.dirname, '../dist/cli.js')))
 {
-		await import('../dist/cli.js');
+	// The build loads TypeScript configs through the tsx API on its own. Global tsx hooks
+	// would put every module chef loads through tsx and slow down the start.
+	await import('../dist/cli.js');
 }
 else
 {
-		await import('../src/cli.ts');
+	require('tsx').globalPreload();
+	await import('../src/cli.ts');
 }
