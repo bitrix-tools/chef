@@ -2,7 +2,7 @@
 
 ## Requirements
 
-- Node.js 22.22.2+, 24.15+ or 26+
+- Node.js 22.22.2+, 24.15+ or 26+. On other versions chef warns on start and does not start below 22.12 — see [CF5006](./errors.md#CF5006)
 - Bitrix project
 
 ## Installation
