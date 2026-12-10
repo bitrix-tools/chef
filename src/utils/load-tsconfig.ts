@@ -13,7 +13,26 @@ type RawTsConfig = {
 	};
 };
 
+const loadedConfigs = new Map<string, Promise<ParsedCommandLine>>();
+
+/**
+ * A build reads the same config several times (type check, transpilation, declarations), and
+ * every read is a few round trips to the compiler process with all the `paths` of the repository.
+ * Each caller gets its own copy, as callers may change the options.
+ */
 export async function loadTsConfig(configPath: string, packageRoot: string): Promise<ParsedCommandLine>
+{
+	// The modification time keeps an edited config from being served from the cache in watch mode
+	const key = `${configPath}\0${packageRoot}\0${fs.statSync(configPath, { throwIfNoEntry: false })?.mtimeMs}`;
+	if (!loadedConfigs.has(key))
+	{
+		loadedConfigs.set(key, parseTsConfig(configPath, packageRoot));
+	}
+
+	return structuredClone(await loadedConfigs.get(key));
+}
+
+async function parseTsConfig(configPath: string, packageRoot: string): Promise<ParsedCommandLine>
 {
 	const api = await getTypeScriptApi();
 	const tsConfig = readRawTsConfig(api, configPath);

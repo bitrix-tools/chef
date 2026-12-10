@@ -74,4 +74,28 @@ describe('loadTsConfig', () => {
 		});
 		assert.notProperty(config.options, 'baseUrl');
 	});
+	it('should give every caller its own copy of a config read before', async () => {
+		const configPath = path.join(tmpDir, 'tsconfig.json');
+		await writeJson(configPath, { compilerOptions: { strict: true } });
+
+		const first = await loadTsConfig(configPath, packageRoot);
+		first.options.strict = false;
+		const second = await loadTsConfig(configPath, packageRoot);
+
+		assert.isTrue(second.options.strict);
+	});
+
+	it('should read a config again after it changes', async () => {
+		const configPath = path.join(tmpDir, 'tsconfig.json');
+		await writeJson(configPath, { compilerOptions: { strict: true } });
+		await loadTsConfig(configPath, packageRoot);
+
+		await writeJson(configPath, { compilerOptions: { strict: false } });
+		const later = new Date(Date.now() + 5000);
+		await fs.utimes(configPath, later, later);
+
+		const config = await loadTsConfig(configPath, packageRoot);
+
+		assert.isFalse(config.options.strict);
+	});
 });
