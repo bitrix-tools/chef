@@ -1,5 +1,15 @@
 # Changelog
 
+## v2.6.0 <Badge type="tip" text="12/10/2026" />
+
+chef dependencies are updated to their new versions, and chef now needs Node.js 22.22.2+, 24.15+ or 26+. On start chef checks the Node.js version: below 22.12 it does not start and reports error `CF5006` (it used to fail with an unclear internal error), on other unsupported versions it prints a `CF5006` warning to stderr and goes on. `chef-oxlint` no longer crashes on Node.js 26 when stdin is closed. oxlint is updated to 1.97, and some rules find more errors: for example, `unicorn/explicit-length-check` reports `length <= 0`. Playwright is updated to 1.65: projects without their own Playwright need to run `npx playwright install` once before unit tests.
+
+The build no longer reads `.babelrc` and `babel.config.*`: Babel runs only with chef's own settings. `<script lang="ts">` of Vue SFC is now transpiled for the target browsers like the rest of the extension. With `--reporter json` the `message` of build errors and warnings no longer includes the plugin name and the position: they are in `file`, `line` and `column`. Absolute paths in messages are no longer cut. An error in the browserslist config (a misspelled file name, two configs in one directory, an unknown query) is reported as `CF2007`, naming where the targets come from, instead of crashing chef.
+
+The browser support check compares versions by the browser's release order (17.10 is newer than 17.9), not as numbers. The newest support record for a stable browser release counts: a feature available only in a preview release or behind a flag is unsupported, and so is a feature removed from the browser. This may bring new warnings and errors. A `≤80` version counts as 80, and `chef baseline` shows it as is.
+
+Playwright projects with `default: false` are skipped unless named in `--project`. e2e runs every project of the config by its name, grouped by browser. Before, only projects named after a browser ran, and projects like `Mobile Chrome` were silently skipped. A project's browser takes the `use` of the whole config into account, as Playwright does. The reason from `test.skip('reason')` is shown in the regular output, in TeamCity and in JSON. `--list` shows which tests will be skipped and why.
+
 ## v2.5.1 <Badge type="tip" text="11/25/2026" />
 
 With `--reporter json`, Playwright options that chef does not handle itself (`--workers`, `--retries`, `--repeat-each`, `--update-snapshots` and others) are now passed to the runner, as with the regular output. Previously they were lost in JSON mode for `chef test`, `chef test e2e` and `chef test module`. `--list` combined with `--reporter teamcity` now fails with an error: previously the flag was silently ignored and the tests actually ran. Playwright options passed to `chef test unit --reporter json` now produce an error in JSON instead of plain text.
