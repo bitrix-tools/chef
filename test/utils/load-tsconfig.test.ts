@@ -98,4 +98,44 @@ describe('loadTsConfig', () => {
 
 		assert.isFalse(config.options.strict);
 	});
+	it('should read a config again after a config it extends changes', async () => {
+		const aliasesPath = path.join(tmpDir, 'aliases.tsconfig.json');
+		const configPath = path.join(tmpDir, 'tsconfig.json');
+		await writeJson(aliasesPath, { compilerOptions: { paths: { 'ui.buttons': ['./ui/install/js/ui/buttons/src/buttons.ts'] } } });
+		await writeJson(configPath, { extends: './aliases.tsconfig.json' });
+		await loadTsConfig(configPath, packageRoot);
+
+		// `chef aliases` adds a new extension while a watch keeps the config cached
+		await writeJson(aliasesPath, {
+			compilerOptions: {
+				paths: {
+					'ui.buttons': ['./ui/install/js/ui/buttons/src/buttons.ts'],
+					'ui.new': ['./ui/install/js/ui/new/src/new.ts'],
+				},
+			},
+		});
+		const later = new Date(Date.now() + 5000);
+		await fs.utimes(aliasesPath, later, later);
+
+		const config = await loadTsConfig(configPath, packageRoot);
+
+		assert.deepEqual(Object.keys(config.options.paths ?? {}), ['ui.buttons', 'ui.new']);
+	});
+
+	it('should read a config again once a config it extends appears', async () => {
+		const configPath = path.join(tmpDir, 'tsconfig.json');
+		await writeJson(configPath, { extends: './aliases.tsconfig.json' });
+		const before = await loadTsConfig(configPath, packageRoot);
+
+		await writeJson(path.join(tmpDir, 'aliases.tsconfig.json'), {
+			compilerOptions: { paths: { 'ui.buttons': ['./ui/install/js/ui/buttons/src/buttons.ts'] } },
+		});
+
+		const after = await loadTsConfig(configPath, packageRoot);
+
+		assert.deepEqual(before.options.paths, {});
+		assert.deepEqual(after.options.paths, {
+			'ui.buttons': [path.join(tmpDir, 'ui/install/js/ui/buttons/src/buttons.ts')],
+		});
+	});
 });
