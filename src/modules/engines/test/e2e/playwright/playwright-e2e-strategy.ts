@@ -11,6 +11,7 @@ import { parseTokenStream } from '../parse-token-stream';
 import { createBrokenFileTokens } from '../../broken-file-tokens';
 import { normalizePath } from '../../../../../utils/path/normalize';
 import { escapeRegExp } from '../../../../../utils/escape-reg-exp';
+import { quoteWindowsArgument } from '../../../../../utils/quote-windows-argument';
 
 import type {
 	E2ETestOptions,
@@ -313,11 +314,7 @@ export class PlaywrightE2EStrategy extends E2ETestStrategy
 			.map((segment) => escapeRegExp(segment))
 			.join('[\\\\/]'));
 
-		const filter = `/^(?!.*(?:${files.join('|')})$)/`;
-
-		// On Windows Playwright is started through cmd.exe, which joins the arguments as they
-		// are: unquoted, its "|" and "^" would be read as a pipe and an escape.
-		return process.platform === 'win32' ? `"${filter}"` : filter;
+		return `/^(?!.*(?:${files.join('|')})$)/`;
 	}
 
 	// Every run error must come from a spec that failed to load; otherwise the run failed
@@ -413,7 +410,9 @@ export class PlaywrightE2EStrategy extends E2ETestStrategy
 		// Neutral "starting" message — works whether or not the tests authenticate.
 		onStatus(browserLabel ? `Starting ${browserLabel}...` : 'Starting Playwright...');
 
-		const childProcess = spawn('npx', args, {
+		// On Windows Playwright is started through cmd.exe, which joins the arguments as they are
+		const spawnArgs = process.platform === 'win32' ? args.map(quoteWindowsArgument) : args;
+		const childProcess = spawn('npx', spawnArgs, {
 			// Don't inherit stdin for a normal run: chef talks to Playwright over stdout
 			// tokens, not the keyboard, and an inherited terminal lets Playwright flip the
 			// tty into application-cursor-keys mode — which a Ctrl+C then leaves set, so the
