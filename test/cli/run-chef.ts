@@ -25,6 +25,7 @@ function stripAnsi(text: string): string
 export function runChef(args: string[], options?: {
 	cwd?: string;
 	timeout?: number;
+	env?: Record<string, string>;
 }): Promise<ChefResult>
 {
 	const cwd = options?.cwd ?? sourceRepo;
@@ -38,6 +39,7 @@ export function runChef(args: string[], options?: {
 				NO_COLOR: '1',
 				// A cached newer version would add an update notice to stderr.
 				NO_UPDATE_NOTIFIER: '1',
+				...options?.env,
 			},
 			timeout,
 		});

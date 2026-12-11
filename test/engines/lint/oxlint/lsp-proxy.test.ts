@@ -347,6 +347,55 @@ describe('oxlint language server with a config path set in the editor', function
 	});
 });
 
+describe('oxlint language server with a TypeScript config on a Node without type stripping', function ()
+{
+	this.timeout(60000);
+
+	const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'chef-oxlint-lsp-test-')));
+	const extensionDir = path.join(root, 'ui', 'install', 'js', 'ui', 'wrap');
+	const filePath = path.join(extensionDir, 'src', 'wrap.js');
+	const uri = pathToFileURL(filePath).href;
+	const text = 'export function wrap(value) { debugger; return value ? value : "" }\n';
+	let client: Client;
+
+	before(async () => {
+		fs.mkdirSync(path.dirname(filePath), { recursive: true });
+		fs.writeFileSync(path.join(extensionDir, 'bundle.config.js'), 'module.exports = {};\n');
+		fs.writeFileSync(filePath, text);
+		fs.writeFileSync(path.join(root, 'oxlint.config.ts'), [
+			"type Severity = 'off' | 'warn' | 'error';",
+			"const severity: Severity = 'error';",
+			'',
+			"export default { categories: { correctness: 'off' }, rules: { 'no-debugger': severity } };",
+			'',
+		].join('\n'));
+		client = new Client(root, ['--lsp'], { env: { ...process.env, NODE_OPTIONS: '--no-experimental-strip-types' } });
+		await client.request('initialize', {
+			processId: process.pid,
+			workspaceFolders: [{ uri: pathToFileURL(root).href, name: 'root' }],
+			capabilities: {
+				workspace: { configuration: true, didChangeWatchedFiles: { dynamicRegistration: true }, diagnostics: { refreshSupport: true } },
+				textDocument: { diagnostic: { dynamicRegistration: true } },
+			},
+		});
+		client.send({ method: 'initialized', params: {} });
+	});
+
+	after(async () => {
+		await client.stop();
+		fs.rmSync(root, { recursive: true, force: true });
+	});
+
+	it('lints with the rules of that config', async () => {
+		client.send({ method: 'textDocument/didOpen', params: { textDocument: { uri, languageId: 'javascript', version: 1, text } } });
+		const response = await client.request('textDocument/diagnostic', { textDocument: { uri } });
+		const items = response.result.items as Array<{ code: string; severity: number }>;
+
+		// an error, as the config says, not a warning of oxlint's defaults
+		assert.deepEqual(items.map((d) => [d.code, d.severity]), [['eslint(no-debugger)', 1]]);
+	});
+});
+
 describe('oxlint language server in a repository of extensions', function ()
 {
 	this.timeout(60000);

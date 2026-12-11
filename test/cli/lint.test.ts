@@ -46,4 +46,23 @@ describe('chef lint', () => {
 		assert.notInclude(output, 'index.js');
 		assert.notInclude(output, 'legacy.js');
 	});
+
+	it('should load a TypeScript oxlint config on a Node without type stripping', async () => {
+		fs.writeFileSync(path.join(tmpRepo, 'oxlint.config.ts'), [
+			"type Severity = 'off' | 'warn' | 'error';",
+			"const severity: Severity = 'off';",
+			'',
+			"export default { rules: { 'no-unused-vars': severity } };",
+			'',
+		].join('\n'));
+
+		const { exitCode, output } = await runChef(['lint', 'ui.lint-errors'], {
+			cwd: tmpRepo,
+			env: { NODE_OPTIONS: '--no-experimental-strip-types' },
+			timeout: 60_000,
+		});
+
+		assert.notInclude(output, 'Failed to load config');
+		assert.equal(exitCode, 0, output);
+	});
 });

@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export type OxlintDiagnostic = {
 	message: string;
@@ -35,9 +35,51 @@ export function oxlintBin(): string
 	return path.join(path.dirname(require.resolve('oxlint/package.json')), 'bin', 'oxlint');
 }
 
+// Resolves a `.ts` file as an ES module, as Node does when it strips types itself: tsx goes
+// by the package type and loads a config outside an ES package as CommonJS, whose default
+// export oxlint would then get wrapped in an object.
+const TYPESCRIPT_AS_MODULE_HOOKS = `
+export async function resolve(specifier, context, nextResolve)
+{
+	const result = await nextResolve(specifier, context);
+
+	return /\\.ts(?:\\?|$)/.test(result.url) ? { ...result, format: 'module' } : result;
+}
+`;
+
+function toDataUrl(source: string): string
+{
+	return `data:text/javascript,${encodeURIComponent(source)}`;
+}
+
+/**
+ * Node options that let oxlint load a TypeScript config. oxlint imports `oxlint.config.ts` with
+ * a plain import, which fails on a Node without type stripping (before 22.18): there the
+ * process gets the tsx loader.
+ */
+export function typeScriptConfigLoaderArgs(): string[]
+{
+	const { typescript } = process.features as { typescript?: string | false };
+	if (typescript)
+	{
+		return [];
+	}
+
+	const require = createRequire(import.meta.url);
+	const tsxLoaderUrl = pathToFileURL(require.resolve('tsx/esm')).href;
+	const program = [
+		"import { register } from 'node:module';",
+		`await import(${JSON.stringify(tsxLoaderUrl)});`,
+		`register(${JSON.stringify(toDataUrl(TYPESCRIPT_AS_MODULE_HOOKS))});`,
+	].join('\n');
+
+	return ['--import', toDataUrl(program)];
+}
+
 function runOnce(options: { cwd: string; configPath: string; files: string[]; fix: boolean }): Promise<OxlintDiagnostic[]>
 {
 	const args = [
+		...(options.configPath.endsWith('.json') ? [] : typeScriptConfigLoaderArgs()),
 		oxlintBin(),
 		'--config', options.configPath,
 		'--format', 'json',
