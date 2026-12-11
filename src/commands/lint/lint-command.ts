@@ -53,6 +53,12 @@ function collectFileStats(results: LintRunResult[]): ExtensionFiles[]
 	return extensions;
 }
 
+// An extension fails on lint errors and when its lint could not run at all
+function hasFailed(result: LintRunResult): boolean
+{
+	return result.lintResult.hasErrors() || result.taskGroupResult.failed > 0;
+}
+
 function printSummary(results: LintRunResult[], startTime: number): void
 {
 	const totalErrors = results.reduce((sum, r) => sum + r.lintResult.getErrorsCount(), 0);
@@ -116,7 +122,7 @@ function printSummary(results: LintRunResult[], startTime: number): void
 	if (results.length > 1)
 	{
 		const passed = results.filter((r) => !r.lintResult.skipped && !r.lintResult.hasErrors() && !r.lintResult.hasWarnings()).length;
-		const failed = results.filter((r) => r.lintResult.hasErrors()).length;
+		const failed = results.filter((r) => hasFailed(r)).length;
 		const warned = results.filter((r) => !r.lintResult.hasErrors() && r.lintResult.hasWarnings()).length;
 
 		const summaryParts: string[] = [];
@@ -225,8 +231,7 @@ lintCommand
 				printSummary(lintResults, startTime);
 				console.log('');
 
-				const hasFailed = lintResults.some((r) => r.lintResult.hasErrors());
-				process.exit(hasFailed || hasNotFound ? 1 : 0);
+				process.exit(lintResults.some((r) => hasFailed(r)) || hasNotFound ? 1 : 0);
 			})
 			.on('error', (err: Error) => {
 				console.log(formatInternalError({ code: CF.PACKAGE_READ_ERROR, message: err.message, stack: err.stack }));

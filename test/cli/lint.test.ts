@@ -47,6 +47,15 @@ describe('chef lint', () => {
 		assert.notInclude(output, 'legacy.js');
 	});
 
+	it('should fail when oxlint cannot run', async () => {
+		fs.writeFileSync(path.join(tmpRepo, 'oxlint.config.ts'), 'export default { rules: {\n');
+
+		const { exitCode, output } = await runChef(['lint', 'ui.lint-errors'], { cwd: tmpRepo });
+
+		assert.include(output, 'Internal Error');
+		assert.equal(exitCode, 1);
+	});
+
 	it('should load a TypeScript oxlint config on a Node without type stripping', async () => {
 		fs.writeFileSync(path.join(tmpRepo, 'oxlint.config.ts'), [
 			"type Severity = 'off' | 'warn' | 'error';",
