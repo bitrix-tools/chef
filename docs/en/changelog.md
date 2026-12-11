@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.6.2 <Badge type="tip" text="12/11/2026" />
+
+The built chef starts faster: its modules are no longer loaded through tsx. TypeScript configs of Playwright and oxlint are still supported. Building a small JS extension takes about a third less CPU time, and `chef typecheck` half as much. Without a target, `build`, `lint`, `typecheck`, `test` and `chef aliases` no longer look for extensions in `node_modules`, `.git` and linked git worktrees. In a repository with several worktrees the search is dozens of times faster: `chef aliases` in a large repository took 150 s and now takes about 10 s. When chef runs inside a worktree, it processes that worktree.
+
+`chef lint` loads `oxlint.config.ts` on Node.js 22.12–22.17 too, where Node cannot strip types; lint used to fail with `CF9002`. When oxlint cannot run for an extension, `chef lint` now exits with code 1 in the regular output too, not only with `--reporter json`.
+
 ## v2.6.1 <Badge type="tip" text="12/10/2026" />
 
 Building TypeScript extensions is faster. During `.d.ts` generation, the check whether the declarations inline types of sibling extensions now sends its requests to the compiler in batches instead of one request per pair of types. `tsconfig.json` with its whole `extends` chain is read once per run instead of separately for type checking, transpilation and declaration generation; changes to any config of the chain are still picked up. The build output does not change.
