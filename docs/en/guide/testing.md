@@ -259,23 +259,21 @@ chef test e2e vendor.my-extension --coverage
 chef test module vendor --coverage
 ```
 
-A table follows the test results: the source files by directory, with the total of each directory, and the total of all files.
+A table follows the test results: the files coverage is missing in, and the total of all files.
 
 ```
  ✓ Unit tests
    │ Coverage
-   │ File                         Lines  Branches  Functions  Statements  Uncovered lines
-   │ ───────────────────────────────────────────────────────────────────────────────────────
-   │ src/
-   │   nodes/                     99.3%     98.4%       100%       99.4%
-   │     element-node.ts          97.2%     93.7%       100%       97.6%  120, 299
-   │     3 files covered in full
-   │   parser.ts                  96.3%     90.7%      97.5%       97.5%  120, 299, 340, 371
-   │   tokenizer.ts               99.7%     97.6%       100%       99.4%  251
-   │   url-policy.ts                 0%        0%         0%          0%  1-2, 5, 7, 9-14
-   │ ───────────────────────────────────────────────────────────────────────────────────────
-   │ All files                    85.3%     80.4%      88.1%       86.1%
-   │ Threshold                      80%       70%
+   │ File                       Lines  Branches  Functions  Statements  Uncovered lines
+   │ ─────────────────────────────────────────────────────────────────────────────────────
+   │ src/nodes/element-node.ts  97.2%     93.7%       100%       97.6%  120, 299
+   │ src/parser.ts              96.3%     90.7%      97.5%       97.5%  120, 299, 340, 371
+   │ src/tokenizer.ts           99.7%     97.6%       100%       99.4%  251
+   │ src/url-policy.ts             0%        0%         0%          0%  1-2, 5, 7, 9-14
+   │ 3 files covered in full
+   │ ─────────────────────────────────────────────────────────────────────────────────────
+   │ All files                  85.3%     80.4%      88.1%       86.1%
+   │ Threshold                    80%       70%
    │
    │ Report: vendor/my-extension/tests/unit/test-results/coverage/index.html
 ```
@@ -290,9 +288,9 @@ A table follows the test results: the source files by directory, with the total 
 
 The table shows where coverage is missing:
 
-- a directory covered in full takes one row, without its files;
+- files go by path, the directory in the path dimmed;
 - files covered in full fold into one row: `3 files covered in full`;
-- a directory of one file shows as one row with the path: `lib/uri/parse-url.ts`;
+- a module report (`chef test module`) groups the files by extension, each with its total; an extension covered in full takes one row;
 - percents are rounded down to tenths: 79.99% shows as 79.9%, not 80%;
 - when [thresholds](#coverage-thresholds) are set in `bundle.config.js`, the `Threshold` row under the total shows them: green when met, red when not.
 

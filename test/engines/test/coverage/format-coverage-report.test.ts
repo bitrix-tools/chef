@@ -57,77 +57,67 @@ describe('formatUncoveredRanges', () => {
 		const ranges = Array.from({ length: 20 }, (_, index) => `${index * 10}-${index * 10 + 5}`).join(',');
 
 		assert.match(formatUncoveredRanges(ranges), /^0-5, 10-15, .* \+\d+$/);
-		assert.isAtMost(formatUncoveredRanges(ranges).length, 45);
+		assert.isAtMost(formatUncoveredRanges(ranges).length, 35);
 	});
 });
 
 describe('formatCoverageReport', () => {
-	it('groups the files by directory, with the total of each directory', () => {
+	it('lists the files by path', () => {
 		const report = createReport([
 			createFile('src/parser.ts', 60, '10-12'),
-			createFile('src/nodes/element.ts', 40, '3'),
 			createFile('src/nodes/text.ts', 90, '8'),
+			createFile('src/nodes/element.ts', 40, '3'),
 		]);
 
 		assert.deepEqual(rowNames(report), [
-			'src/',
-			'  nodes/',
-			'    element.ts',
-			'    text.ts',
-			'  parser.ts',
+			'src/nodes/element.ts',
+			'src/nodes/text.ts',
+			'src/parser.ts',
 			'All files',
 		]);
 	});
 
-	it('shows a directory of one file as one row, a chain of single directories as one', () => {
-		const report = createReport([
-			createFile('src/parser.ts', 60),
-			createFile('src/lib/uri/parse-url.ts', 40),
-			createFile('src/popup/manager/manager.ts', 30),
-			createFile('src/popup/manager/stack.ts', 20),
-		]);
-
-		assert.deepEqual(rowNames(report), [
-			'src/',
-			'  lib/uri/parse-url.ts',
-			'  popup/manager/',
-			'    manager.ts',
-			'    stack.ts',
-			'  parser.ts',
-			'All files',
-		]);
-	});
-
-	it('folds the files and directories covered in full', () => {
+	it('folds the files covered in full into one row', () => {
 		const report = createReport([
 			createFile('src/compatibility/button.ts', 100),
 			createFile('src/compatibility/window.ts', 100),
 			createFile('src/index.ts', 100),
-			createFile('src/popup.ts', 100),
 			createFile('src/menu.ts', 50),
 		]);
 
 		assert.deepEqual(rowNames(report), [
-			'src/',
-			'  compatibility/',
-			'  menu.ts',
-			'  2 files covered in full',
+			'src/menu.ts',
+			'3 files covered in full',
 			'All files',
 		]);
 	});
 
-	it('lists the extensions of a module at the top level', () => {
+	it('keeps a single file covered in full as a row', () => {
+		const report = createReport([createFile('src/index.ts', 100), createFile('src/menu.ts', 50)]);
+
+		assert.deepEqual(rowNames(report), ['src/index.ts', 'src/menu.ts', 'All files']);
+	});
+
+	it('groups the files of a module by extension, with the total of each', () => {
 		const report = createReport([
 			createFile('popup/src/popup.ts', 30),
 			createFile('popup/src/menu.ts', 20),
 			createFile('loader/src/loader.ts', 10),
+			createFile('core/src/dom.ts', 100),
+			createFile('core/src/type.ts', 100),
+			createFile('bbcode/parser/src/parser.ts', 50),
+			createFile('bbcode/parser/src/nodes/node.ts', 40),
 		]);
 
 		assert.deepEqual(rowNames(report), [
+			'bbcode/parser/',
+			'  src/nodes/node.ts',
+			'  src/parser.ts',
+			'core/',
 			'loader/src/loader.ts',
-			'popup/src/',
-			'  menu.ts',
-			'  popup.ts',
+			'popup/',
+			'  src/menu.ts',
+			'  src/popup.ts',
 			'All files',
 		]);
 	});
