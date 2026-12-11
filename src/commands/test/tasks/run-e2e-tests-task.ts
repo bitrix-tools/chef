@@ -1,9 +1,8 @@
 import { createReporter } from '../create-reporter';
-import { getCredentialsWarning } from '../check-env-test';
+import { getCredentialsWarning, printWarning } from '../check-env-test';
 import { showsBrowserConsole, showsNodeOutput } from '../console-target';
 import { extensionTarget, runE2eForTarget } from '../e2e-target';
 import { appendCoverage, appendNoChromiumWarning } from './append-coverage';
-import { withWarning } from './with-warning';
 
 import type { E2eTarget } from '../e2e-target';
 import type { BasePackage } from '../../../modules/packages/base-package';
@@ -37,9 +36,7 @@ export function createE2eTestsTask(target: E2eTarget, args: Record<string, any>)
 		return appendCoverage(result, await target.reportCoverage(scripts));
 	};
 
-	let credentialsWarning: string | null = null;
-
-	return withWarning({
+	return {
 		title: 'E2E tests',
 		run: async (onUpdate): Promise<TaskResult> => {
 			const reporter = createReporter(args.reporter, onUpdate, { showSummary: false });
@@ -91,7 +88,11 @@ export function createE2eTestsTask(target: E2eTarget, args: Record<string, any>)
 				};
 			}
 
-			credentialsWarning = getCredentialsWarning(target.path);
+			const credentialsWarning = getCredentialsWarning(target.path);
+			if (credentialsWarning)
+			{
+				printWarning(credentialsWarning, () => onUpdate?.(''));
+			}
 
 			const testResult = await runE2eForTarget(target, {
 				...args,
@@ -179,7 +180,7 @@ export function createE2eTestsTask(target: E2eTarget, args: Record<string, any>)
 				metrics: { passed, failed, failures, browsers, flaky, flakyTests, unreported: missing },
 			}, testResult.scriptCoverage, browsers.some((browser) => browser.name === 'Chromium'));
 		},
-	}, () => credentialsWarning);
+	};
 }
 
 /** Extension e2e task — thin wrapper over the shared target-based task. */

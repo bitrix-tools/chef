@@ -3,12 +3,29 @@ import * as fs from 'node:fs';
 import chalk from 'chalk';
 
 import { Environment } from '../../environment/environment';
+import { TASK_STATUS_ICON } from '../../modules/task/icons';
 import { findEnvTestFile, readEnvTestFile } from '../../modules/engines/test/env-test-file';
 
 const DEFAULT_BASE_URL = 'http://localhost';
 
 let baseUrlWarningShown = false;
 let credentialsWarningShown = false;
+
+/**
+ * Prints a warning before the tests run, when it can still save a run: indented as the
+ * list of tests that follows it. `stopSpinner` clears the line of the task spinner first.
+ */
+export function printWarning(text: string, stopSpinner: () => void): void
+{
+	const [first, ...rest] = text.split('\n');
+
+	stopSpinner();
+	console.log([
+		`   ${chalk.yellow(TASK_STATUS_ICON.warning)} ${first}`,
+		...rest.map((line) => `     ${line}`),
+		'',
+	].join('\n'));
+}
 
 function findEnvTestPath(packageRoot: string): string | null
 {
