@@ -344,4 +344,22 @@ describe('PlaywrightE2EStrategy error surfacing', function () {
 			assert.lengthOf(browsers, 1);
 		});
 	});
+
+	describe('coverage', () => {
+		// No page is opened, so no browser is launched: the run goes through the coverage
+		// hook, and only a Chromium context would have coverage to report.
+		it('runs with coverage and has none when no Chromium context was created', async () => {
+			writePassingSpecWithLog();
+
+			const result = await new PlaywrightE2EStrategy().run({
+				...options(),
+				project: 'chromium',
+				coveragePaths: ['/bitrix/js/ui/demo/'],
+			});
+
+			assert.isEmpty(result.errors);
+			assert.lengthOf(result.report.filter((token) => token.id === 'TEST_PASSED'), 1);
+			assert.isUndefined(result.scriptCoverage);
+		});
+	});
 });

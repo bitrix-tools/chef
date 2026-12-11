@@ -81,7 +81,7 @@ chef test vendor.* --grep "should render"
 # List tests without running them
 chef test vendor.my-extension --list
 
-# Code coverage by unit tests
+# Code coverage by tests
 chef test unit vendor.my-extension --coverage
 
 # Watch mode — rerun on changes
@@ -251,10 +251,12 @@ Works for extensions (unit + e2e), modules (`chef test module`) and the `default
 
 ### Code coverage
 
-`--coverage` shows how much of the extension code runs in unit tests:
+`--coverage` shows how much of the extension code runs in tests:
 
 ```bash
 chef test unit vendor.my-extension --coverage
+chef test e2e vendor.my-extension --coverage
+chef test module vendor --coverage
 ```
 
 A table follows the test results: a row per source file and the total.
@@ -287,9 +289,19 @@ Coverage counts the sources you write: TypeScript and JavaScript (Flow included)
 
 A file from `src/` that no test imports is in the table too, at 0%. Otherwise an untested file would simply be missing from the total and make it look higher.
 
+#### Coverage by e2e tests
+
+E2E tests open Bitrix pages, and the pages load the built bundles. The tests need no changes: chef turns coverage on for every page a test opens in Chromium and maps it back to the source through the bundle's source map.
+
+- `chef test e2e <extension> --coverage` measures coverage of that extension's code, as for unit tests: a table of the `src/` files, untested files at 0%, thresholds from `bundle.config.js`.
+- `chef test module <module> --coverage` measures coverage of the module's extensions whose bundles at least one page loaded. Extensions that were not loaded are left out of the report: a module has too many of them for a table of zeros to say anything. A module report has no thresholds.
+- `chef test --coverage` runs both unit and e2e tests and shows the coverage of each kind on its own.
+
+Coverage by e2e tests counts only a bundle the stand serves byte for byte as it is in the repository: a source map of another build would point at the wrong lines. When the bundle on the stand differs, has no source map, or no page loaded it, chef says so below the table. Then rebuild the extension or update the stand. The bundle's source map is turned on by the `sourceMaps` option of `bundle.config.js`, on by default.
+
 #### Report files
 
-Next to the unit tests, in `tests/unit/test-results/coverage/`, chef writes:
+Next to the tests, in `test-results/coverage/` (`tests/unit/test-results/coverage/` for unit tests, `tests/e2e/test-results/coverage/` for e2e, `tests/chef/e2e/test-results/coverage/` for a module), chef writes:
 
 | File | What for |
 |------|----------|
@@ -317,7 +329,7 @@ module.exports = {
 };
 ```
 
-The metrics are `statements`, `branches`, `functions` and `lines`. A metric without a threshold is not checked. When the extension total falls below a threshold, a run with `--coverage` fails even if every test passed:
+The metrics are `statements`, `branches`, `functions` and `lines`. A metric without a threshold is not checked. The thresholds are the same for unit and e2e tests, and each kind is checked on its own. When the extension total falls below a threshold, a run with `--coverage` fails even if every test passed:
 
 ```
  ✗ Unit tests (coverage below threshold)
@@ -330,11 +342,11 @@ The exit code is `1`. Without `--coverage` thresholds are not checked, so a regu
 #### Limitations
 
 - Coverage is measured in Chromium only: Firefox and WebKit have no API for it. Tests run in them as usual, and when the run has no Chromium at all, chef warns and suggests `--project chromium`.
-- Unit tests only. E2E tests open a Bitrix page with already built bundles, so `chef test e2e --coverage` and `chef test module --coverage` exit with an error. `chef test --coverage` runs both kinds and measures coverage of unit tests only.
+- Coverage by unit and e2e tests is not merged into one report.
 - Tests run slower under coverage: the browser counts every block of code that runs. How much slower depends on the tests; tests with long loops show it most.
-- `--list` and `--debug` do not measure coverage.
+- `--list` does not measure coverage.
 
-With `--reporter json` the total and the files come in the `coverage` field of the unit part (see the [response format](./json/response-format#test)), and a shortfall comes as a `CF.COVERAGE_BELOW_THRESHOLD` error. With `--reporter teamcity` the table is printed after the test results.
+With `--reporter json` the total and the files come in the `coverage` field of the unit or e2e part (see the [response format](./json/response-format#test)), and a shortfall comes as a `CF.COVERAGE_BELOW_THRESHOLD` error. With `--reporter teamcity` the table is printed after the test results.
 
 ### Browsers
 

@@ -27,13 +27,22 @@ function getModulesBaseDirectory(): string
 }
 
 /**
+ * Resolves the directory of a module: `<root>/<module>` (source) or
+ * `<root>/local/modules/<module>` (project).
+ */
+export function getModuleDirectory(moduleName: string): string
+{
+	return path.join(getModulesBaseDirectory(), moduleName);
+}
+
+/**
  * Resolves the scenario-tests directory for a module name, e.g.
  * `<root>/<module>/tests/chef/e2e` (source) or
  * `<root>/local/modules/<module>/tests/chef/e2e` (project).
  */
 export function getModuleTestsDirectory(moduleName: string): string
 {
-	return path.join(getModulesBaseDirectory(), moduleName, MODULE_E2E_RELATIVE);
+	return path.join(getModuleDirectory(moduleName), MODULE_E2E_RELATIVE);
 }
 
 /**

@@ -13,7 +13,7 @@ import { PackageBuilder } from '../../src/modules/services/package-builder';
 import { UnitTestEngine } from '../../src/modules/engines/test/unit/unit-test-engine';
 import { Environment } from '../../src/environment/environment';
 
-import type { TestResult, UnitTestCoverage } from '../../src/modules/engines/test/test-types';
+import type { TestResult, BundleCoverage } from '../../src/modules/engines/test/test-types';
 
 function createMockTestResult(overrides: Partial<TestResult> = {}): TestResult
 {
@@ -62,10 +62,11 @@ function writeFile(filePath: string, content: string): void
  * Builds the files into a bundle the way the unit test run does and runs it under V8
  * coverage: the same data a run in Chromium collects, without a browser.
  */
-async function collectCoverage(packageRoot: string, files: string[]): Promise<UnitTestCoverage>
+async function buildBundle(packageRoot: string, files: string[]): Promise<{ code: string; map: BundleCoverage['sourceMap'] }>
 {
 	const buildEngine = await PackageBuilder.getBuildEngine();
-	const { code, map } = await buildEngine.buildCode({
+
+	return buildEngine.buildCode({
 		code: files.map((file) => `import ${JSON.stringify(file)};`).join('\n'),
 		packageRoot,
 		publicPath: '/test/',
@@ -73,22 +74,31 @@ async function collectCoverage(packageRoot: string, files: string[]): Promise<Un
 		namespace: 'BX.CoverageTest',
 		sourcemap: true,
 	});
+}
 
+// Runs the code under V8 coverage, the way the browser does for a page.
+async function runWithCoverage(code: string, url: string): Promise<unknown[]>
+{
 	const session = new Session();
 	session.connect();
 	await session.post('Profiler.enable');
 	await session.post('Profiler.startPreciseCoverage', { callCount: true, detailed: true });
 
-	const url = `coverage-test-${Date.now()}.js`;
 	vm.runInThisContext(code, { filename: url });
 
 	const { result } = await session.post('Profiler.takePreciseCoverage');
 	await session.post('Profiler.stopPreciseCoverage');
 	session.disconnect();
 
-	const entry = result.find((script) => script.url === url);
+	return result.find((script) => script.url === url).functions;
+}
 
-	return { url, source: code, functions: entry.functions, sourceMap: map };
+async function collectCoverage(packageRoot: string, files: string[]): Promise<BundleCoverage>
+{
+	const { code, map } = await buildBundle(packageRoot, files);
+	const url = `coverage-test-${Date.now()}.js`;
+
+	return { url, source: code, functions: await runWithCoverage(code, url), sourceMap: map };
 }
 
 describe('PackageTestRunner', () => {
@@ -176,7 +186,7 @@ describe('PackageTestRunner', () => {
 		});
 	});
 
-	describe('reportUnitTestCoverage', () => {
+	describe('coverage reports', () => {
 		let tempDir: string;
 		let packageRoot: string;
 
@@ -217,6 +227,9 @@ describe('PackageTestRunner', () => {
 				...createMockPackage({ name: 'ui.calc', packagePath: packageRoot }),
 				getSourceFiles: () => ['math.js', 'untested.js', 'types.d.ts'].map((file) => path.join(packageRoot, 'src', file)),
 				getUnitTestsDirectoryPath: () => path.join(packageRoot, 'tests', 'unit'),
+				getEndToEndTestsDirectoryPath: () => path.join(packageRoot, 'tests', 'e2e'),
+				getPublicPath: () => '/bitrix/js/ui/calc/',
+				getOutputJsPath: () => path.join(packageRoot, 'dist', 'calc.bundle.js'),
 				getBundleConfig: () => ({ get: (key: string) => (key === 'tests' ? { coverage: thresholds } : undefined) }),
 			} as any;
 		}
@@ -270,6 +283,45 @@ describe('PackageTestRunner', () => {
 			assert.deepEqual(report.shortfalls.map((shortfall) => shortfall.metric), ['functions']);
 			assert.equal(report.shortfalls[0].expected, 50);
 			assert.isBelow(report.shortfalls[0].actual, 50);
+		});
+
+		// The built bundle of the extension in dist/, with its source map next to it, as the
+		// stand serves it to the pages of e2e tests.
+		async function writeExtensionBundle(): Promise<string>
+		{
+			const { code, map } = await buildBundle(packageRoot, [path.join(packageRoot, 'tests', 'unit', 'math.test.js')]);
+			const distDirectory = path.join(packageRoot, 'dist');
+			const bundleCode = `${code}\n//# sourceMappingURL=calc.bundle.js.map`;
+			writeFile(path.join(distDirectory, 'calc.bundle.js'), bundleCode);
+			writeFile(path.join(distDirectory, 'calc.bundle.js.map'), JSON.stringify({
+				...map,
+				sources: map.sources.map((source) => path.relative(distDirectory, path.resolve(source))),
+			}));
+
+			return bundleCode;
+		}
+
+		it('traces the bundle the e2e pages loaded back to the extension source', async () => {
+			const source = await writeExtensionBundle();
+			const url = 'http://stand.test/bitrix/js/ui/calc/dist/calc.bundle.js?1700000000';
+			const functions = await runWithCoverage(source, url);
+
+			const report = await new PackageTestRunner(createCoveragePackage()).reportEndToEndTestCoverage([{ url, source, functions }]);
+
+			assert.isEmpty(report.warnings);
+			assert.deepEqual(report.files.map((file) => file.file), ['src/math.js', 'src/untested.js']);
+			assert.deepEqual(report.files[0].summary.functions, { covered: 1, total: 2, pct: 50 });
+			assert.equal(report.outputDirectory, path.join(packageRoot, 'tests', 'e2e', 'test-results', 'coverage'));
+		});
+
+		it('warns when no e2e page loaded the bundle', async () => {
+			await writeExtensionBundle();
+
+			const report = await new PackageTestRunner(createCoveragePackage()).reportEndToEndTestCoverage([]);
+
+			assert.lengthOf(report.warnings, 1);
+			assert.include(report.warnings[0], 'No page');
+			assert.equal(report.files.find((file) => file.file === 'src/math.js').summary.lines.covered, 0);
 		});
 	});
 });

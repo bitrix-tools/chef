@@ -60,7 +60,7 @@ chef test module [modules...] [options]    # module-level scenario tests
 | `--grep <pattern>` | Run only tests matching the pattern |
 | `--project <names>` | Run in specific browsers (chromium, firefox, webkit); for e2e, Playwright project names |
 | `--console` | Print captured browser console output (hidden by default) |
-| `--coverage` | Measure [code coverage](/en/guide/testing#code-coverage) of the extension by unit tests (in Chromium) |
+| `--coverage` | Measure [code coverage](/en/guide/testing#code-coverage) of the extension by tests (in Chromium) |
 
 ```bash
 chef test main.core ui.buttons                    # All tests
@@ -75,6 +75,7 @@ chef test --grep "should render"                  # Filter by name
 chef test main.core --project chromium firefox    # Specific browsers
 chef test main.core --console                     # With browser console output
 chef test unit main.core --coverage               # Code coverage by unit tests
+chef test e2e ui.buttons --coverage               # Code coverage by e2e tests
 chef test module crm                              # Scenario tests for the crm module
 chef test module                                  # Module of the current directory
 ```

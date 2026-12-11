@@ -1,4 +1,5 @@
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
@@ -18,6 +19,7 @@ import type {
 	TestResult,
 	TestToken,
 	ConsoleLog,
+	ScriptCoverage,
 } from '../../test-types';
 
 // A spec that failed to load: Playwright then runs none of the tests.
@@ -49,6 +51,7 @@ const STREAMING_REPORTER_DIR = path.dirname(fileURLToPath(import.meta.url));
 const STREAMING_REPORTER_PATH = fs.existsSync(path.resolve(STREAMING_REPORTER_DIR, 'streaming-reporter.ts'))
 	? path.resolve(STREAMING_REPORTER_DIR, 'streaming-reporter.ts')
 	: path.resolve(STREAMING_REPORTER_DIR, 'streaming-reporter.js');
+const COVERAGE_HOOK_PATH = path.resolve(STREAMING_REPORTER_DIR, 'coverage-hook.cjs');
 
 export class PlaywrightE2EStrategy extends E2ETestStrategy
 {
@@ -65,6 +68,53 @@ export class PlaywrightE2EStrategy extends E2ETestStrategy
 	}
 
 	async run(options: E2ETestOptions): Promise<TestResult>
+	{
+		if (!options.coveragePaths || options.listOnly || !options.hasTests)
+		{
+			return this.#run(options, {});
+		}
+
+		// The Playwright processes write the coverage of every browser context here.
+		const coverageDirectory = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'chef-e2e-coverage-'));
+		try
+		{
+			const result = await this.#run(options, {
+				CHEF_COVERAGE_DIRECTORY: coverageDirectory,
+				CHEF_COVERAGE_PATHS: JSON.stringify(options.coveragePaths),
+				NODE_OPTIONS: [process.env.NODE_OPTIONS, `--require=${JSON.stringify(COVERAGE_HOOK_PATH)}`]
+					.filter(Boolean)
+					.join(' '),
+			});
+
+			return { ...result, scriptCoverage: await PlaywrightE2EStrategy.#readCoverage(coverageDirectory) };
+		}
+		finally
+		{
+			await fs.promises.rm(coverageDirectory, { recursive: true, force: true });
+		}
+	}
+
+	// Undefined when no Chromium context was created (the hook marks one with a 'chromium'
+	// file): coverage is measured in Chromium only.
+	static async #readCoverage(directory: string): Promise<ScriptCoverage[] | undefined>
+	{
+		const files = await fs.promises.readdir(directory);
+		if (!files.includes('chromium'))
+		{
+			return undefined;
+		}
+
+		const coverageFiles = files.filter((file) => file.endsWith('.json'));
+		const scripts = await Promise.all(coverageFiles.map(async (file) => {
+			const content = await fs.promises.readFile(path.join(directory, file), 'utf8');
+
+			return JSON.parse(content) as ScriptCoverage[];
+		}));
+
+		return scripts.flat();
+	}
+
+	async #run(options: E2ETestOptions, env: Record<string, string>): Promise<TestResult>
 	{
 		if (!options.hasTests)
 		{
@@ -194,7 +244,7 @@ export class PlaywrightE2EStrategy extends E2ETestStrategy
 				args.push(`--project=${project}`);
 			}
 
-			return this.#runExcludingBrokenFiles(args, options, { canExcludeBrokenFiles, browser: runs[0]?.label });
+			return this.#runExcludingBrokenFiles(args, options, { canExcludeBrokenFiles, browser: runs[0]?.label, env });
 		}
 
 		// Sequential: one process per browser (or per project chosen by --project), only one
@@ -238,7 +288,7 @@ export class PlaywrightE2EStrategy extends E2ETestStrategy
 						});
 					}
 				},
-			}, { canExcludeBrokenFiles, browser: browserLabel, browserLabel });
+			}, { canExcludeBrokenFiles, browser: browserLabel, browserLabel, env });
 
 			aggregated.report.push(...result.report);
 			aggregated.consoleLogs.push(...result.consoleLogs);
@@ -269,10 +319,10 @@ export class PlaywrightE2EStrategy extends E2ETestStrategy
 	async #runExcludingBrokenFiles(
 		args: string[],
 		options: E2ETestOptions,
-		run: { canExcludeBrokenFiles: boolean; browser?: string; browserLabel?: string },
+		run: { canExcludeBrokenFiles: boolean; browser?: string; browserLabel?: string; env: Record<string, string> },
 	): Promise<TestResult>
 	{
-		const result = await this.#runOnce(args, options, run.browserLabel);
+		const result = await this.#runOnce(args, options, run.browserLabel, run.env);
 		if (!run.canExcludeBrokenFiles || result.brokenFiles.length === 0)
 		{
 			return result;
@@ -294,6 +344,7 @@ export class PlaywrightE2EStrategy extends E2ETestStrategy
 				onBegin: (info) => options.onBegin?.({ ...info, totalTests: info.totalTests + result.brokenFiles.length }),
 			},
 			run.browserLabel,
+			run.env,
 		);
 
 		for (const token of brokenTokens)
@@ -401,7 +452,8 @@ export class PlaywrightE2EStrategy extends E2ETestStrategy
 		return directories.find((directory) => comparable(file).startsWith(comparable(directory) + '/')) ?? null;
 	}
 
-	#runOnce(args: string[], options: E2ETestOptions, browserLabel?: string): Promise<RunOnceResult>
+	// `env` is added to the environment of the Playwright process.
+	#runOnce(args: string[], options: E2ETestOptions, browserLabel: string | undefined, env: Record<string, string>): Promise<RunOnceResult>
 	{
 		const onStatus = options.onStatus ?? (() => {});
 		const onToken = options.onToken ?? (() => {});
@@ -422,6 +474,7 @@ export class PlaywrightE2EStrategy extends E2ETestStrategy
 			cwd: options.projectRoot,
 			env: {
 				...global.process.env,
+				...env,
 				TESTS_DIR: options.testsDirectory,
 				...(options.listOnly ? { CHEF_LIST: '1' } : {}),
 			},

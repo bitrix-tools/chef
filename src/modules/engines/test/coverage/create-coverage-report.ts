@@ -3,7 +3,7 @@ import * as path from 'node:path';
 
 import { normalizePath } from '../../../../utils/path/normalize';
 
-import type { UnitTestCoverage } from '../test-types';
+import type { BundleCoverage } from '../test-types';
 
 export const COVERAGE_METRICS = ['statements', 'branches', 'functions', 'lines'] as const;
 
@@ -42,6 +42,8 @@ export type CoverageReport = {
 	outputDirectory: string;
 	// Metrics below their threshold; empty when every threshold is met or none is set.
 	shortfalls: CoverageShortfall[];
+	// Code left out of the report and why, e.g. a bundle the stand serves in another build.
+	warnings: string[];
 };
 
 export type CreateCoverageReportOptions = {
@@ -49,9 +51,10 @@ export type CreateCoverageReportOptions = {
 	packageRoot: string;
 	// Coverage of the scripts that ran: the test bundle, and a never-run bundle of the
 	// source files no test imports, so that they count as uncovered instead of missing.
-	entries: UnitTestCoverage[];
+	entries: BundleCoverage[];
 	outputDirectory: string;
 	thresholds?: CoverageThresholds;
+	warnings?: string[];
 };
 
 // Code outside these directories of the extension counts: the tests themselves and
@@ -60,8 +63,9 @@ const EXCLUDED_DIRECTORIES = new Set(['test', 'tests', 'dist', 'node_modules']);
 
 /**
  * Whether a source of the bundle is the extension's own code. Paths come relative to the
- * extension root; a path leading out of it belongs to another extension or a helper
- * shared between several.
+ * extension root, or to the directory of a module's extensions; a path leading out of it
+ * belongs to another extension or a helper shared between several. Tests, build output
+ * and dependencies are left out at any depth: in a module they lie inside each extension.
  */
 export function isOwnSource(relativePath: string): boolean
 {
@@ -71,7 +75,7 @@ export function isOwnSource(relativePath: string): boolean
 		return false;
 	}
 
-	return !EXCLUDED_DIRECTORIES.has(normalized.split('/')[0]);
+	return !normalized.split('/').slice(0, -1).some((segment) => EXCLUDED_DIRECTORIES.has(segment));
 }
 
 export async function createCoverageReport(options: CreateCoverageReportOptions): Promise<CoverageReport>
@@ -81,11 +85,11 @@ export async function createCoverageReport(options: CreateCoverageReportOptions)
 
 	// The bundler gives real paths: an extension reached through a symbolic link must be
 	// compared by its real path too.
-	const packageRoot = fs.realpathSync(options.packageRoot);
+	const packageRoot = fs.existsSync(options.packageRoot) ? fs.realpathSync(options.packageRoot) : options.packageRoot;
 	const entries = options.entries.map((entry) => ({
 		...entry,
 		// Not a real address: the source paths are made absolute, so nothing resolves against it.
-		url: `file:///${entry.url}`,
+		url: `file:///${entry.url.replace(/^\/+/, '')}`,
 		sourceMap: {
 			...entry.sourceMap,
 			sources: entry.sourceMap.sources.map((source) => path.resolve(source)),
@@ -95,12 +99,12 @@ export async function createCoverageReport(options: CreateCoverageReportOptions)
 	// The filter gets paths relative to the extension root with a leading "../" dropped, so a
 	// helper from a sibling directory can't be told from the extension's own file there:
 	// the extension's own files are picked out from the absolute paths instead.
-	const ownSources = new Set(
-		entries
-			.flatMap((entry) => entry.sourceMap.sources)
+	const toOwnSources = (sources: string[]) => {
+		return sources
 			.map((source) => normalizePath(path.relative(packageRoot, source)))
-			.filter((source) => isOwnSource(source)),
-	);
+			.filter((source) => isOwnSource(source));
+	};
+	const ownSources = new Set(entries.flatMap((entry) => toOwnSources(entry.sourceMap.sources)));
 
 	const report = new MonocartReport({
 		name: `${options.title} coverage`,
@@ -111,7 +115,9 @@ export async function createCoverageReport(options: CreateCoverageReportOptions)
 		logging: 'error',
 	});
 
-	await report.add(entries);
+	// A bundle with none of the extension's code (a file of types only builds to nothing)
+	// would be reported as a file of its own.
+	await report.add(entries.filter((entry) => toOwnSources(entry.sourceMap.sources).length > 0));
 
 	const results = await report.generate();
 	const files = (results?.files ?? [])
@@ -129,6 +135,7 @@ export async function createCoverageReport(options: CreateCoverageReportOptions)
 		files,
 		outputDirectory: options.outputDirectory,
 		shortfalls: findShortfalls(summary, options.thresholds ?? {}),
+		warnings: options.warnings ?? [],
 	};
 }
 

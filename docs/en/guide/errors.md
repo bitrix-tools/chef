@@ -365,7 +365,7 @@ A run with `--coverage` measured coverage below a threshold from `tests.coverage
 
 **How to fix:**
 
-- Open the report `tests/unit/test-results/coverage/index.html` and add tests for the uncovered code
+- Open the report `test-results/coverage/index.html` next to the tests (`tests/unit/` or `tests/e2e/`) and add tests for the uncovered code
 - Or revise the threshold in `bundle.config.js` if it is set too high
 
 See [Code coverage](/en/guide/testing#code-coverage) for details.

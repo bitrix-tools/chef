@@ -186,18 +186,19 @@ type TestKindDetails = {
   tests: TestEntry[];
   consoleLogs: { type: string; text: string }[];
   runErrors: JsonErrorPayload[];  // ошибки запуска, не привязанные к тесту: сломанный конфиг, спека не компилируется
-  coverage?: CoverageReport;      // unit с --coverage: покрытие исходников; нет, если в прогоне не было Chromium
+  coverage?: CoverageReport;      // с --coverage: покрытие исходников этим видом тестов; нет, если в прогоне не было Chromium
 };
 
 type CoverageReport = {
-  summary: CoverageSummary;                         // итог по расширению
+  summary: CoverageSummary;                         // итог по расширению (у модуля — по загруженным расширениям)
   files: {
-    file: string;                                   // путь от корня расширения: 'src/parser.ts'
+    file: string;                                   // путь от корня расширения: 'src/parser.ts' (у модуля — от install/js/<модуль>/)
     summary: CoverageSummary;
     uncoveredLines: string;                         // непокрытые строки диапазонами: '11-13,23'
   }[];
   outputDirectory: string;                          // где lcov.info, cobertura-coverage.xml, index.html
   shortfalls: { metric: string; actual: number; expected: number }[];  // метрики ниже порога из bundle.config
+  warnings: string[];                               // что не вошло в отчёт и почему: бандл другой сборки на стенде, нет source map
 };
 
 type CoverageSummary = Record<'statements' | 'branches' | 'functions' | 'lines', {

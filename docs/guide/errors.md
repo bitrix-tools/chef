@@ -365,7 +365,7 @@ chef test main.core --headed
 
 **Как исправить:**
 
-- Откройте отчёт `tests/unit/test-results/coverage/index.html` и допишите тесты на непокрытый код
+- Откройте отчёт `test-results/coverage/index.html` рядом с тестами (`tests/unit/` или `tests/e2e/`) и допишите тесты на непокрытый код
 - Или пересмотрите порог в `bundle.config.js`, если он завышен
 
 Подробнее — в разделе [Покрытие кода](/guide/testing#покрытие-кода).

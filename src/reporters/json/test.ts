@@ -19,7 +19,7 @@ import type {
 	BrowserType,
 	ConsoleLog,
 	TestAttachment,
-	UnitTestCoverage,
+	BundleCoverage,
 } from '../../modules/engines/test/test-types';
 
 const KNOWN_BROWSERS: Record<string, BrowserType> = {
@@ -113,8 +113,8 @@ export type TestKindDetails = {
 	// compile, a crashed process. Without these a failed run would serialize as an empty
 	// success (total: 0, failed: 0), masking the failure for tooling that reads --json.
 	runErrors: JsonErrorPayload[],
-	// Unit tests run with --coverage: coverage of the extension source. Absent when the run
-	// had no Chromium, the only engine coverage is measured in.
+	// Run with --coverage: coverage of the source by these tests. Absent for unit tests run
+	// without Chromium, the only engine coverage is measured in.
 	coverage?: CoverageReport,
 };
 
@@ -359,7 +359,7 @@ async function runUnit(extensionPackage: BasePackage, options: TestOptions): Pro
 	const merger = createMerger();
 	const allLogs: ConsoleLog[] = [];
 	let durationMs = 0;
-	let coverage: UnitTestCoverage | undefined;
+	let coverage: BundleCoverage | undefined;
 
 	for (const browserType of browsers)
 	{
@@ -436,11 +436,18 @@ async function runE2E(target: E2eTarget, options: TestOptions): Promise<TestKind
 		project: options.project,
 		listOnly: options.listOnly,
 		runnerArgs: options.runnerArgs,
+		coverage: options.coverage,
 	});
 	merger.absorb(result);
 	const durationMs = Date.now() - runStart;
 
-	return merger.finish(durationMs, [...result.consoleLogs]);
+	const details = merger.finish(durationMs, [...result.consoleLogs]);
+	if (result.scriptCoverage)
+	{
+		details.coverage = await target.reportCoverage(result.scriptCoverage);
+	}
+
+	return details;
 }
 
 export type Merger = {

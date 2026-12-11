@@ -186,18 +186,19 @@ type TestKindDetails = {
   tests: TestEntry[];
   consoleLogs: { type: string; text: string }[];
   runErrors: JsonErrorPayload[];  // run errors not tied to a test: broken config, a spec that won't compile
-  coverage?: CoverageReport;      // unit with --coverage: coverage of the source; absent when the run had no Chromium
+  coverage?: CoverageReport;      // with --coverage: coverage of the source by this kind of tests; absent when the run had no Chromium
 };
 
 type CoverageReport = {
-  summary: CoverageSummary;                         // extension total
+  summary: CoverageSummary;                         // extension total (for a module: the extensions loaded)
   files: {
-    file: string;                                   // path from the extension root: 'src/parser.ts'
+    file: string;                                   // path from the extension root: 'src/parser.ts' (for a module: from install/js/<module>/)
     summary: CoverageSummary;
     uncoveredLines: string;                         // uncovered lines as ranges: '11-13,23'
   }[];
   outputDirectory: string;                          // where lcov.info, cobertura-coverage.xml, index.html are
   shortfalls: { metric: string; actual: number; expected: number }[];  // metrics below the bundle.config threshold
+  warnings: string[];                               // what the report left out and why: another build on the stand, no source map
 };
 
 type CoverageSummary = Record<'statements' | 'branches' | 'functions' | 'lines', {

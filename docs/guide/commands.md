@@ -60,7 +60,7 @@ chef test module [modules...] [options]    # сценарные тесты ур�
 | `--grep <pattern>` | Запускать только тесты, соответствующие паттерну |
 | `--project <names>` | Запускать в конкретных браузерах (chromium, firefox, webkit); для e2e — имена проектов Playwright |
 | `--console` | Печатать консольный вывод браузера (по умолчанию скрыт) |
-| `--coverage` | Измерить [покрытие кода](/guide/testing#покрытие-кода) расширения unit-тестами (в Chromium) |
+| `--coverage` | Измерить [покрытие кода](/guide/testing#покрытие-кода) расширения тестами (в Chromium) |
 
 ```bash
 chef test main.core ui.buttons                    # Все тесты
@@ -75,6 +75,7 @@ chef test --grep "should render"                  # Фильтрация по и
 chef test main.core --project chromium firefox    # Конкретные браузеры
 chef test main.core --console                     # С консольным выводом браузера
 chef test unit main.core --coverage               # Покрытие кода unit-тестами
+chef test e2e ui.buttons --coverage               # Покрытие кода e2e-тестами
 chef test module crm                              # Сценарные тесты модуля crm
 chef test module                                  # Модуль из текущей директории
 ```

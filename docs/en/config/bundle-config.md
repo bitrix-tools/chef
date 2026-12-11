@@ -40,7 +40,7 @@ export default {
 | `banner` | `string \| {top?, bottom?}` | [Comment](#banner) at the top and/or the end of the JS bundle |
 | `cssImages` | `object` | CSS image processing options |
 | `baseline` | `boolean` | Check web feature availability during build (default: `true`) |
-| `tests` | `object` | Unit test settings; `coverage` — [coverage thresholds](/en/guide/testing#coverage-thresholds) in percent: `{ statements?, branches?, functions?, lines? }` |
+| `tests` | `object` | Test settings; `coverage` — [coverage thresholds](/en/guide/testing#coverage-thresholds) for unit and e2e tests in percent: `{ statements?, branches?, functions?, lines? }` |
 
 ## CSS-only Extensions
 

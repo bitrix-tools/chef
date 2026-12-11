@@ -29,6 +29,12 @@ describe('isOwnSource', () => {
 		assert.isFalse(isOwnSource('node_modules/lib/index.js'));
 	});
 
+	it('leaves out tests and build output of an extension within a module', () => {
+		assert.isTrue(isOwnSource('popup/src/popup.ts'));
+		assert.isFalse(isOwnSource('fixfontsize/dist/fixfontsize.bundle.js'));
+		assert.isFalse(isOwnSource('popup/tests/unit/popup.test.ts'));
+	});
+
 	it('leaves out code from outside the extension', () => {
 		assert.isFalse(isOwnSource('../shared/src/get-by-index.js'));
 		assert.isFalse(isOwnSource('/home/user/other/src/index.js'));

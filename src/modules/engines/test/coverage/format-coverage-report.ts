@@ -76,6 +76,11 @@ export function formatCoverageReport(report: CoverageReport): string
 		chalk.gray(`Report: ${reportFile}`),
 	];
 
+	for (const warning of report.warnings)
+	{
+		lines.push(chalk.yellow(warning));
+	}
+
 	for (const shortfall of report.shortfalls)
 	{
 		lines.push(chalk.red(formatShortfall(shortfall)));

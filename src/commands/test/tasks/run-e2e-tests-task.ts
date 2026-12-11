@@ -2,10 +2,12 @@ import { createReporter } from '../create-reporter';
 import { checkCredentialsWarning } from '../check-env-test';
 import { showsBrowserConsole, showsNodeOutput } from '../console-target';
 import { extensionTarget, runE2eForTarget } from '../e2e-target';
+import { appendCoverage, appendNoChromiumWarning } from './append-coverage';
 
 import type { E2eTarget } from '../e2e-target';
 import type { BasePackage } from '../../../modules/packages/base-package';
 import type { Task, TaskResult, TaskDetail } from '../../../modules/task/task-types';
+import type { ScriptCoverage } from '../../../modules/engines/test/test-types';
 
 /**
  * One e2e task for any target — a single extension or a module's scenario suite. Both used
@@ -14,6 +16,20 @@ import type { Task, TaskResult, TaskDetail } from '../../../modules/task/task-ty
  */
 export function createE2eTestsTask(target: E2eTarget, args: Record<string, any>): Task
 {
+	const withCoverage = async (result: TaskResult, scripts: ScriptCoverage[] | undefined): Promise<TaskResult> => {
+		if (!args.coverage)
+		{
+			return result;
+		}
+
+		if (!scripts)
+		{
+			return appendNoChromiumWarning(result);
+		}
+
+		return appendCoverage(result, await target.reportCoverage(scripts));
+	};
+
 	return {
 		title: 'E2E tests',
 		run: async (onUpdate): Promise<TaskResult> => {
@@ -101,12 +117,12 @@ export function createE2eTestsTask(target: E2eTarget, args: Record<string, any>)
 						nodeOutput: showsNodeOutput(args.console) ? testResult.nodeOutput : undefined,
 					});
 
-					return {
+					return withCoverage({
 						title: failed > 0 ? `E2E tests (${failed} failed)` : 'E2E tests (errored)',
 						status: 'failed',
 						details,
 						metrics: { passed, failed, failures, browsers, flaky, flakyTests },
-					};
+					}, testResult.scriptCoverage);
 				}
 
 				reporter.stop();
@@ -144,11 +160,11 @@ export function createE2eTestsTask(target: E2eTarget, args: Record<string, any>)
 				? (missing > 0 ? `E2E tests (${missing} unreported)` : 'E2E tests')
 				: `E2E tests (${failed} failed)`;
 
-			return {
+			return withCoverage({
 				title,
 				status: failed === 0 && missing === 0 ? 'passed' : 'failed',
 				metrics: { passed, failed, failures, browsers, flaky, flakyTests, unreported: missing },
-			};
+			}, testResult.scriptCoverage);
 		},
 	};
 }

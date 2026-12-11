@@ -40,8 +40,9 @@ import { createReporterOption } from '../../shared/options/reporter-option';
 
 import type { BasePackage } from '../../modules/packages/base-package';
 import type { Task, TaskGroupResult } from '../../modules/task/task-types';
-import type { BrowserType, TestToken, UnitTestCoverage } from '../../modules/engines/test/test-types';
+import type { BrowserType, TestToken, BundleCoverage } from '../../modules/engines/test/test-types';
 import type { FSWatcher } from 'chokidar';
+import type { CoverageReport } from '../../modules/engines/test/coverage/create-coverage-report';
 
 type RunTestsOptions = {
 	extensions: string[];
@@ -123,7 +124,7 @@ function runTestsTeamcity({ extensions, args, type }: RunTestsOptions): void
 						webkit: 'WebKit',
 					};
 
-					let coverage: UnitTestCoverage | undefined;
+					let coverage: BundleCoverage | undefined;
 					const browserPromises = browsers.map(async (browserType) => {
 						const label = browserLabels[browserType] ?? browserType;
 
@@ -148,26 +149,26 @@ function runTestsTeamcity({ extensions, args, type }: RunTestsOptions): void
 
 					await Promise.all(browserPromises);
 
-					if (coverage)
+					if (coverage && printTeamcityCoverage(await extension.reportUnitTestCoverage(coverage)))
 					{
-						const coverageReport = await extension.reportUnitTestCoverage(coverage);
-						console.log('');
-						console.log(formatCoverageReport(coverageReport));
-						if (coverageReport.shortfalls.length > 0)
-						{
-							hasErrors = true;
-						}
+						hasErrors = true;
 					}
 				}
 
 				if (type !== 'unit')
 				{
-					const result = await runE2eForTarget(extensionTarget(extension), {
+					const target = extensionTarget(extension);
+					const result = await runE2eForTarget(target, {
 						...args,
 						onToken: (token, browser) => reporter.handleToken(token, browser),
 					});
 
 					if (result.errors.length > 0)
+					{
+						hasErrors = true;
+					}
+
+					if (result.scriptCoverage && printTeamcityCoverage(await target.reportCoverage(result.scriptCoverage)))
 					{
 						hasErrors = true;
 					}
@@ -191,6 +192,18 @@ function runTestsTeamcity({ extensions, args, type }: RunTestsOptions): void
 			console.log(formatInternalError({ code: CF.PACKAGE_READ_ERROR, message: err.message, stack: err.stack }));
 			process.exit(1);
 		});
+}
+
+/**
+ * TeamCity output carries the coverage table as plain text after the test messages.
+ * Returns whether the coverage fell below a threshold.
+ */
+function printTeamcityCoverage(report: CoverageReport): boolean
+{
+	console.log('');
+	console.log(formatCoverageReport(report));
+
+	return report.shortfalls.length > 0;
 }
 
 function createTestTasks(extension: BasePackage, args: Record<string, any>, type?: 'unit' | 'e2e'): Task[]
@@ -318,23 +331,6 @@ function reportTeamcityListing(args: Record<string, any>): boolean
 	return true;
 }
 
-/**
- * Coverage is measured for unit tests only: e2e tests drive a page served by the Bitrix
- * install, whose scripts are built bundles chef does not run.
- */
-async function reportE2eCoverage(args: Record<string, any>): Promise<never>
-{
-	const message = '--coverage measures unit tests only: use chef test unit --coverage';
-	if (args.reporter === 'json')
-	{
-		await denyJsonOption(message);
-	}
-
-	console.log('');
-	console.log(chalk.yellow(message));
-	process.exit(1);
-}
-
 async function runTestsJson({ extensions, args, type }: RunTestsOptions): Promise<void>
 {
 	if (args.watch)
@@ -370,12 +366,6 @@ function runTests({ extensions, args, type }: RunTestsOptions): void
 	if (reportTeamcityListing(args))
 	{
 		process.exit(1);
-	}
-
-	if (args.coverage && type === 'e2e')
-	{
-		void reportE2eCoverage(args);
-		return;
 	}
 
 	if (args.reporter === 'json')
@@ -575,7 +565,7 @@ const commonOptions = (cmd: Command, forwardsToRunner = true) => cmd
 	.option('--console [target]', 'Print test output: browser (in-page console), node (test process stdout), or all. Bare --console means browser.', parseConsoleOption)
 	.option('--cdp-port <port>', 'Launch browser with Chrome DevTools Protocol on this port', parseInt)
 	.option('--list', 'List the tests that would run, without running them')
-	.option('--coverage', 'Measure code coverage of the extension source by unit tests (Chromium)')
+	.option('--coverage', 'Measure code coverage of the source by the tests (Chromium)')
 	.addHelpText('after', forwardsToRunner ? PLAYWRIGHT_HELP : '');
 
 function resolveModules(rawModules: string[]): { modules: string[]; file?: string }
@@ -608,13 +598,20 @@ function runModuleTestsTeamcity(modules: string[], args: Record<string, any>): v
 
 		for (const moduleName of modules)
 		{
+			const target = moduleTarget(moduleName);
 			// eslint-disable-next-line no-await-in-loop
-			const result = await runE2eForTarget(moduleTarget(moduleName), {
+			const result = await runE2eForTarget(target, {
 				...args,
 				onToken: (token: TestToken, browser?: string) => reporter.handleToken(token, browser),
 			});
 
 			if (result.errors.length > 0)
+			{
+				hasErrors = true;
+			}
+
+			// eslint-disable-next-line no-await-in-loop
+			if (result.scriptCoverage && printTeamcityCoverage(await target.reportCoverage(result.scriptCoverage)))
 			{
 				hasErrors = true;
 			}
@@ -634,11 +631,6 @@ function runModuleTestsTeamcity(modules: string[], args: Record<string, any>): v
 
 async function runModuleTests(rawModules: string[], args: Record<string, any>): Promise<void>
 {
-	if (args.coverage)
-	{
-		await reportE2eCoverage(args);
-	}
-
 	// JSON must always emit parseable output, so resolve modules here (without the
 	// text-printing / exit that resolveModules does) and let the JSON layer report an
 	// unresolved target as a valid result.

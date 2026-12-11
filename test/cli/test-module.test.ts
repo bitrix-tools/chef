@@ -69,20 +69,11 @@ describe('chef test module', () => {
 		assert.equal(json.extensions[0].details.e2e.skipReason, 'no e2e tests');
 	});
 
-	it('refuses --coverage: module tests are e2e, coverage is measured for unit tests', async () => {
+	it('accepts --coverage (module with no tests runs nothing, exits cleanly)', async () => {
 		const { exitCode, output } = await runChef(['test', 'module', 'crm', '--coverage'], { cwd: sourceRepo });
 
-		assert.equal(exitCode, 1);
-		assert.include(output, 'chef test unit --coverage');
-	});
-
-	it('refuses --coverage with the json reporter as a parseable result', async () => {
-		const { exitCode, output } = await runChef(['test', 'module', 'crm', '--coverage', '--reporter', 'json'], { cwd: sourceRepo });
-
-		assert.equal(exitCode, 2);
-		const json = JSON.parse(output);
-		assert.isFalse(json.success);
-		assert.include(json.error.message, 'chef test unit --coverage');
+		assert.equal(exitCode, 0);
+		assert.include(output, 'no test files');
 	});
 
 	it('supports --list (module with no tests lists nothing, exits cleanly)', async () => {

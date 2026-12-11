@@ -1,10 +1,20 @@
-import { getModuleTests, getModuleTestsDirectory } from './module-tests-dir';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+
+import { getModuleDirectory, getModuleTests, getModuleTestsDirectory } from './module-tests-dir';
 import { E2ETestEngine } from '../../modules/engines/test/e2e/e2e-test-engine';
 import { PlaywrightE2EStrategy } from '../../modules/engines/test/e2e/playwright/playwright-e2e-strategy';
 import { Environment } from '../../environment/environment';
+import { createCoverageReport } from '../../modules/engines/test/coverage/create-coverage-report';
+import { resolveScriptCoverage } from '../../modules/engines/test/coverage/resolve-script-coverage';
+import { PackageFactoryProvider } from '../../modules/packages/providers/package-factory-provider';
 
 import type { BasePackage } from '../../modules/packages/base-package';
-import type { TestResult } from '../../modules/engines/test/test-types';
+import type { ScriptCoverage, TestResult } from '../../modules/engines/test/test-types';
+import type { CoverageReport } from '../../modules/engines/test/coverage/create-coverage-report';
+import type { CoverageRoot } from '../../modules/engines/test/coverage/resolve-script-coverage';
+
+const BUNDLE_CONFIG_FILES = ['bundle.config.js', 'bundle.config.ts'];
 
 /**
  * The only thing that differs between running e2e tests for a single extension and for a
@@ -21,6 +31,10 @@ export type E2eTarget = {
 	testsDirectory: string;
 	// Absolute paths of the e2e test files (used for the "has tests" / "no test files" check).
 	listTests: () => Promise<string[]>;
+	// URL path prefixes of the scripts whose coverage counts (--coverage).
+	coveragePaths: () => string[];
+	// Report on the coverage of a run: the scripts the pages loaded.
+	reportCoverage: (scripts: ScriptCoverage[]) => Promise<CoverageReport>;
 };
 
 export function extensionTarget(extensionPackage: BasePackage): E2eTarget
@@ -32,6 +46,8 @@ export function extensionTarget(extensionPackage: BasePackage): E2eTarget
 		path: extensionPackage.getPath(),
 		testsDirectory,
 		listTests: () => extensionPackage.getEndToEndTests(),
+		coveragePaths: () => [extensionPackage.getPublicPath()],
+		reportCoverage: (scripts) => extensionPackage.reportEndToEndTestCoverage(scripts),
 	};
 }
 
@@ -44,7 +60,69 @@ export function moduleTarget(moduleName: string): E2eTarget
 		path: testsDirectory,
 		testsDirectory,
 		listTests: () => getModuleTests(moduleName),
+		coveragePaths: () => [moduleCoverageRoot(moduleName).publicPath],
+		reportCoverage: (scripts) => reportModuleCoverage(moduleName, testsDirectory, scripts),
 	};
+}
+
+// A module's extensions are served from /bitrix/js/<module>/, a copy (or a link) of the
+// module's install/js/<module>/.
+function moduleCoverageRoot(moduleName: string): CoverageRoot
+{
+	const directory = path.join(getModuleDirectory(moduleName), 'install', 'js', moduleName);
+	const packageFactory = PackageFactoryProvider.create();
+	const outputByExtension = new Map<string, string | null>();
+
+	// The output of the extension the file lies in: the closest directory with a bundle
+	// config. Null when the file is in no extension.
+	const findOutput = (fileDirectory: string): string | null => {
+		if (!outputByExtension.has(fileDirectory))
+		{
+			const parent = path.dirname(fileDirectory);
+			let output: string | null = null;
+			if (BUNDLE_CONFIG_FILES.some((name) => fs.existsSync(path.join(fileDirectory, name))))
+			{
+				output = path.resolve(packageFactory.create({ path: fileDirectory }).getOutputJsPath());
+			}
+			else if (parent !== fileDirectory && !path.relative(directory, parent).startsWith('..'))
+			{
+				output = findOutput(parent);
+			}
+
+			outputByExtension.set(fileDirectory, output);
+		}
+
+		return outputByExtension.get(fileDirectory);
+	};
+
+	return {
+		publicPath: `/bitrix/js/${moduleName}/`,
+		directory,
+		isBundle: (file) => findOutput(path.dirname(file)) === file,
+	};
+}
+
+/**
+ * Coverage of the module's extensions whose bundles the pages loaded. Unlike an extension
+ * run, extensions no page loaded are not listed: a module has too many of them for a
+ * table of zeros to say anything.
+ */
+async function reportModuleCoverage(moduleName: string, testsDirectory: string, scripts: ScriptCoverage[]): Promise<CoverageReport>
+{
+	const root = moduleCoverageRoot(moduleName);
+	const { bundles, warnings } = resolveScriptCoverage(scripts, [root]);
+	if (bundles.length === 0 && warnings.length === 0)
+	{
+		warnings.push('No page of the tests in Chromium loaded a bundle of the module');
+	}
+
+	return createCoverageReport({
+		title: moduleName,
+		packageRoot: root.directory,
+		entries: bundles,
+		outputDirectory: path.join(testsDirectory, 'test-results', 'coverage'),
+		warnings,
+	});
 }
 
 /**
@@ -69,6 +147,7 @@ export async function runE2eForTarget(target: E2eTarget, args: Record<string, an
 		captureNodeOutput: args.captureNodeOutput,
 		listOnly: args.listOnly,
 		runnerArgs: args.runnerArgs,
+		coveragePaths: args.coverage ? target.coveragePaths() : undefined,
 		onToken: args.onToken,
 		onStatus: args.onStatus,
 		onBegin: args.onBegin,

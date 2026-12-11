@@ -21,7 +21,7 @@ import type { SourceMap } from 'rollup';
 import type { TestFileLoadError } from './test-file-loader';
 import type {
 	UnitTestOptions,
-	UnitTestCoverage,
+	BundleCoverage,
 	TestResult,
 	TestToken,
 	ConsoleLog,
@@ -265,7 +265,7 @@ export class PlaywrightUnitStrategy extends UnitTestStrategy
 		entries: Array<{ url: string; source?: string; functions: unknown[] }>,
 		bundleCode: string,
 		sourceMap: SourceMap | null,
-	): UnitTestCoverage | undefined
+	): BundleCoverage | undefined
 	{
 		const bundleEntry = entries.find((entry) => entry.source === bundleCode);
 		if (!bundleEntry || !sourceMap)

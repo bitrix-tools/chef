@@ -102,14 +102,24 @@ export type UnitTestOptions = {
 };
 
 /**
- * V8 coverage of the test bundle, with the bundle's source map to trace it back to the
- * extension source.
+ * V8 coverage of a bundle, with its source map to trace it back to the source: the test
+ * bundle of a unit run, or a built bundle a page of an e2e run loaded.
  */
-export type UnitTestCoverage = {
+export type BundleCoverage = {
 	url: string;
 	source: string;
 	functions: unknown[];
 	sourceMap: import('rollup').SourceMap;
+};
+
+/**
+ * V8 coverage of a script a page of an e2e run loaded, as the browser reports it: the
+ * source map is found later, from the bundle in the repository.
+ */
+export type ScriptCoverage = {
+	url: string;
+	source: string;
+	functions: unknown[];
 };
 
 export type E2ETestOptions = {
@@ -127,6 +137,9 @@ export type E2ETestOptions = {
 	listOnly?: boolean;
 	// Raw arguments the user put after `--`, forwarded to Playwright as-is.
 	runnerArgs?: string[];
+	// Collect code coverage of the scripts served under these URL path prefixes
+	// (--coverage). Chromium only.
+	coveragePaths?: string[];
 	onToken?: (token: TestToken, browser?: string) => void;
 	onStatus?: (status: string) => void;
 	onBegin?: (info: { totalTests: number; browserCount: number; browsers?: string[] }) => void;
@@ -155,6 +168,8 @@ export type TestResult = {
 	// `console.log` is visible on green runs — grouped per browser like a real console.
 	nodeOutput?: NodeOutputSection[];
 	debugCleanup?: (() => Promise<void>) | null;
-	// Present when coverage was requested and the run went in Chromium.
-	coverage?: UnitTestCoverage;
+	// Unit run with coverage in Chromium: coverage of the test bundle.
+	coverage?: BundleCoverage;
+	// E2E run with coverage: the scripts the pages loaded, every page on its own.
+	scriptCoverage?: ScriptCoverage[];
 };
