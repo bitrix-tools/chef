@@ -40,6 +40,7 @@ export default {
 | `banner` | `string \| {top?, bottom?}` | [Комментарий](#баннер) в начале и/или в конце JS-бандла |
 | `cssImages` | `object` | Обработка изображений в CSS |
 | `baseline` | `boolean` | Проверка доступности веб-фич при сборке (по умолчанию: `true`) |
+| `tests` | `object` | Настройки unit-тестов; `coverage` — [пороги покрытия](/guide/testing#пороги-покрытия) в процентах: `{ statements?, branches?, functions?, lines? }` |
 
 ## CSS-only расширения
 

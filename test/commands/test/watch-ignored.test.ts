@@ -22,6 +22,11 @@ describe('createWatchIgnoredMatcher', () => {
 		assert.isTrue(isIgnored('/repo/ui/tests/chef/e2e/nested/dist/flow.js'));
 	});
 
+	it('ignores test reports', () => {
+		assert.isTrue(isIgnored('/repo/ui/tests/chef/e2e/test-results/.last-run.json'));
+		assert.isTrue(isIgnored('/repo/ui/tests/chef/e2e/unit/test-results/coverage/lcov.info'));
+	});
+
 	it('keeps sources and tests', () => {
 		assert.isFalse(isIgnored('/repo/ui/install/js/ui/button/src/button.js'));
 		assert.isFalse(isIgnored('/repo/ui/install/js/ui/button/src/map.js'));

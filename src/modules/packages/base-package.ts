@@ -16,6 +16,8 @@ import { resolveTargets } from './resolve-targets';
 import type { LintResult } from '../engines/lint/lint-types';
 import type { BuildOptions, BuildResult } from '../engines/build/build-types';
 import type { DependencyNode } from './types/dependency-node';
+import type { UnitTestCoverage } from '../engines/test/test-types';
+import type { CoverageReport } from '../engines/test/coverage/create-coverage-report';
 import type { ResolvedTargets } from './resolve-targets';
 
 type BasePackageOptions = {
@@ -490,6 +492,12 @@ export abstract class BasePackage
 	{
 		const { PackageTestRunner } = await import('../services/package-test-runner');
 		return new PackageTestRunner(this).runUnitTests(args);
+	}
+
+	async reportUnitTestCoverage(coverage: UnitTestCoverage): Promise<CoverageReport>
+	{
+		const { PackageTestRunner } = await import('../services/package-test-runner');
+		return new PackageTestRunner(this).reportUnitTestCoverage(coverage);
 	}
 
 	async createMigrator()

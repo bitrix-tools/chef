@@ -12,12 +12,14 @@ import { toErrorPayload } from './to-error-payload';
 import { resolveTargets, type TargetSelector } from './resolve-targets';
 import { extensionTarget, moduleTarget, runE2eForTarget, type E2eTarget } from '../../commands/test/e2e-target';
 import { detectCurrentModule, getModuleTests } from '../../commands/test/module-tests-dir';
+import { formatShortfall } from '../../modules/engines/test/coverage/format-coverage-report';
 
 import type {
 	TestResult as EngineTestResult,
 	BrowserType,
 	ConsoleLog,
 	TestAttachment,
+	UnitTestCoverage,
 } from '../../modules/engines/test/test-types';
 
 const KNOWN_BROWSERS: Record<string, BrowserType> = {
@@ -30,6 +32,7 @@ import type {
 	JsonInputOptions, JsonErrorPayload, JsonExtensionResult,
 	JsonOperationResult, JsonNotFoundEntry,
 } from './types';
+import type { CoverageReport } from '../../modules/engines/test/coverage/create-coverage-report';
 
 export type TestKind = 'unit' | 'e2e' | 'all';
 
@@ -44,6 +47,8 @@ export type TestOptions = JsonInputOptions & TargetSelector & {
 	listOnly?: boolean,
 	// Extra Playwright CLI arguments for e2e runs (e.g. ['--workers', '1']).
 	runnerArgs?: string[],
+	// Measure coverage of the extension source by unit tests (--coverage).
+	coverage?: boolean,
 };
 
 export type TestStatus = 'passed' | 'failed' | 'skipped' | 'listed';
@@ -108,6 +113,9 @@ export type TestKindDetails = {
 	// compile, a crashed process. Without these a failed run would serialize as an empty
 	// success (total: 0, failed: 0), masking the failure for tooling that reads --json.
 	runErrors: JsonErrorPayload[],
+	// Unit tests run with --coverage: coverage of the extension source. Absent when the run
+	// had no Chromium, the only engine coverage is measured in.
+	coverage?: CoverageReport,
 };
 
 export type TestDetails = {
@@ -351,6 +359,7 @@ async function runUnit(extensionPackage: BasePackage, options: TestOptions): Pro
 	const merger = createMerger();
 	const allLogs: ConsoleLog[] = [];
 	let durationMs = 0;
+	let coverage: UnitTestCoverage | undefined;
 
 	for (const browserType of browsers)
 	{
@@ -362,13 +371,21 @@ async function runUnit(extensionPackage: BasePackage, options: TestOptions): Pro
 			file: options.file,
 			browserType,
 			listOnly: options.listOnly,
+			coverage: options.coverage,
 		});
 		merger.absorb(result, browserType);
 		allLogs.push(...result.consoleLogs);
 		durationMs += Date.now() - runStart;
+		coverage ??= result.coverage;
 	}
 
-	return merger.finish(durationMs, allLogs);
+	const details = merger.finish(durationMs, allLogs);
+	if (coverage)
+	{
+		details.coverage = await extensionPackage.reportUnitTestCoverage(coverage);
+	}
+
+	return details;
 }
 
 export async function resolveUnitBrowsers(extensionPackage: BasePackage, options: TestOptions): Promise<BrowserType[]>
@@ -698,6 +715,11 @@ export function collectFailures(kind: TestKindDetails): JsonErrorPayload[]
 			}
 			failures.push(payload);
 		}
+	}
+
+	for (const shortfall of kind.coverage?.shortfalls ?? [])
+	{
+		failures.push({ code: CF.COVERAGE_BELOW_THRESHOLD, message: formatShortfall(shortfall) });
 	}
 
 	return failures;

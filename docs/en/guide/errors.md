@@ -359,6 +359,17 @@ Playwright exited with an error when running tests.
 chef test main.core --headed
 ```
 
+### CF3011 — Coverage Below Threshold {#CF3011}
+
+A run with `--coverage` measured coverage below a threshold from `tests.coverage` in `bundle.config`. The tests themselves may have passed.
+
+**How to fix:**
+
+- Open the report `tests/unit/test-results/coverage/index.html` and add tests for the uncovered code
+- Or revise the threshold in `bundle.config.js` if it is set too high
+
+See [Code coverage](/en/guide/testing#code-coverage) for details.
+
 ## CF5xxx — Environment {#environment}
 
 ### CF5001 — Directory Outside Project Root {#CF5001}

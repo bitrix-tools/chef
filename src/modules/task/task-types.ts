@@ -38,6 +38,8 @@ interface TaskResult
 		unreported?: number;
 		// --list only: enumerated-test counts for the combined Summary block.
 		listing?: { kind: 'unit' | 'e2e'; total: number; runnable: number; skipped: number };
+		// --coverage only: coverage of the extension source by its unit tests.
+		coverage?: import('../engines/test/coverage/create-coverage-report').CoverageReport;
 	};
 }
 

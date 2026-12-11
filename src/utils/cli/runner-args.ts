@@ -54,6 +54,7 @@ const CHEF_OPTIONS = new Set([
 	'--console',
 	'--cdp-port',
 	'--list',
+	'--coverage',
 	'--help', '-h',
 ]);
 

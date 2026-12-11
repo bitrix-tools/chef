@@ -94,8 +94,22 @@ export type UnitTestOptions = {
 	cdpPort?: number;
 	// List tests (emit TEST_LISTED) instead of running them (--list).
 	listOnly?: boolean;
+	// Collect code coverage of the run (--coverage). Chromium only: other engines have no
+	// coverage API, so they run as usual and return no coverage.
+	coverage?: boolean;
 	onToken?: (token: TestToken, browser?: string) => void;
 	onStatus?: (status: string) => void;
+};
+
+/**
+ * V8 coverage of the test bundle, with the bundle's source map to trace it back to the
+ * extension source.
+ */
+export type UnitTestCoverage = {
+	url: string;
+	source: string;
+	functions: unknown[];
+	sourceMap: import('rollup').SourceMap;
 };
 
 export type E2ETestOptions = {
@@ -141,4 +155,6 @@ export type TestResult = {
 	// `console.log` is visible on green runs — grouped per browser like a real console.
 	nodeOutput?: NodeOutputSection[];
 	debugCleanup?: (() => Promise<void>) | null;
+	// Present when coverage was requested and the run went in Chromium.
+	coverage?: UnitTestCoverage;
 };

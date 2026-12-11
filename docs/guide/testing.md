@@ -82,6 +82,9 @@ chef test vendor.* --grep "should render"
 # Список тестов без прогона
 chef test vendor.my-extension --list
 
+# Покрытие кода unit-тестами
+chef test unit vendor.my-extension --coverage
+
 # Watch-режим — перезапуск при изменениях
 chef test vendor.my-extension -w
 ```
@@ -248,6 +251,93 @@ chef test vendor.my-extension --list
 
 Работает для расширений (unit + e2e), модулей (`chef test module`) и репортеров `default` и `json`. С `--watch` и `--reporter teamcity` несовместимо: сервисные сообщения TeamCity описывают только прогон.
 
+### Покрытие кода
+
+`--coverage` показывает, какая часть кода расширения выполняется в unit-тестах:
+
+```bash
+chef test unit vendor.my-extension --coverage
+```
+
+После результатов тестов выводится таблица: по строке на каждый файл исходников и итог.
+
+```
+ ✓ Unit tests
+   │ Coverage
+   │ File                    Stmts  Branch    Funcs    Lines  Uncovered lines
+   │ src/parser.ts          97.54%  90.78%   97.56%   96.38%  120,299,340,371
+   │ src/tokenizer.ts       99.42%  97.61%  100.00%   99.77%  251
+   │ src/url-policy.ts       0.00%   0.00%    0.00%    0.00%  1-2,5,7,9-14
+   │ All files              86.12%  80.40%   88.10%   85.31%
+   │
+   │ Report: vendor/my-extension/tests/unit/test-results/coverage/index.html
+```
+
+| Колонка | Что считается |
+|---------|---------------|
+| `Stmts` | Выражения и инструкции |
+| `Branch` | Ветки условий: `if`/`else`, `?:`, `&&`, `\|\|`, `??`, `case` |
+| `Funcs` | Функции и методы |
+| `Lines` | Строки с кодом, без пустых строк и комментариев |
+| `Uncovered lines` | Строки, которые не выполнились совсем или выполнились не полностью (не прошла одна из веток) |
+
+Покрытие считается по исходникам, которые вы пишете: TypeScript и JavaScript (в том числе с Flow) из директории расширения. В отчёт не попадают:
+
+- сами тесты — директории `test/` и `tests/`;
+- собранные бандлы из `dist/` и пакеты из `node_modules/`;
+- код других расширений — даже если тест импортирует его по относительному пути.
+
+Файл из `src/`, который не импортирует ни один тест, тоже есть в таблице: с покрытием 0%. Без этого непротестированный файл просто не попал бы в итог и завысил бы его.
+
+#### Файлы отчёта
+
+Рядом с unit-тестами, в `tests/unit/test-results/coverage/`, chef кладёт:
+
+| Файл | Для чего |
+|------|----------|
+| `index.html` | Отчёт для браузера: исходник каждого файла с подсветкой непокрытых строк и веток |
+| `lcov.info` | Формат LCOV: его читают IDE и сервисы покрытия |
+| `cobertura-coverage.xml` | Формат Cobertura: GitLab показывает по нему покрытие в merge request |
+
+Каждый прогон перезаписывает отчёт. В `test-results` Playwright хранит и результаты e2e-тестов: если директория ещё не в `.gitignore`, добавьте её туда.
+
+#### Пороги покрытия
+
+Минимальное покрытие задаётся в `bundle.config.js` расширения, в процентах:
+
+```js
+module.exports = {
+	input: 'src/index.ts',
+	output: 'dist/index.bundle.js',
+	namespace: 'BX.Vendor',
+	tests: {
+		coverage: {
+			lines: 80,
+			branches: 70,
+		},
+	},
+};
+```
+
+Доступны метрики `statements`, `branches`, `functions` и `lines`. Метрика без порога не проверяется. Если итог по расширению ниже порога, прогон с `--coverage` падает, даже когда все тесты прошли:
+
+```
+ ✗ Unit tests (coverage below threshold)
+   │ ...
+   │ Coverage of lines 72.5% is below the threshold of 80%
+```
+
+Код выхода — `1`. Без `--coverage` пороги не проверяются, поэтому обычный прогон тестов не замедляется.
+
+#### Ограничения
+
+- Покрытие измеряется только в Chromium: у Firefox и WebKit нет нужного API. Тесты в них идут как обычно, а если Chromium в прогоне нет совсем, chef предупредит и предложит `--project chromium`.
+- Только unit-тесты. e2e-тесты открывают страницу Bitrix с уже собранными бандлами, поэтому `chef test e2e --coverage` и `chef test module --coverage` завершаются ошибкой. `chef test --coverage` запускает оба вида, а покрытие считает только по unit-тестам.
+- Тесты под покрытием идут медленнее: браузер считает каждый выполненный блок кода. Насколько медленнее, зависит от тестов: заметнее всего — на тестах с долгими циклами.
+- С `--list` и `--debug` покрытие не измеряется.
+
+С `--reporter json` итог и файлы приходят в поле `coverage` unit-части (см. [формат ответа](./json/response-format#test)), а недобор до порога — ошибкой `CF.COVERAGE_BELOW_THRESHOLD`. С `--reporter teamcity` таблица печатается после результатов тестов.
+
 ### Браузеры
 
 Без `--project` тесты идут по проектам `playwright.config.ts`:
@@ -295,7 +385,7 @@ chef test e2e vendor.my-extension --trace=on
 
 Опции передаются при любом репортере (`default`, `json`, `teamcity`) и для `chef test module`. Работает для e2e — у unit-тестов нет отдельного процесса раннера, им передавать опции некуда: `chef test unit` скажет об этом явно, а без подкоманды (`chef test vendor.my-extension`) опции применятся к e2e-части прогона.
 
-За chef остаются опции, которые управляют им самим: `--watch`, `--path`, `--console`, `--list`, `--reporter`, `--cdp-port`, а также `--headed`, `--debug`, `--grep` и `--project` — их chef переводит в аргументы Playwright сам. Всё прочее — Playwright.
+За chef остаются опции, которые управляют им самим: `--watch`, `--path`, `--console`, `--list`, `--coverage`, `--reporter`, `--cdp-port`, а также `--headed`, `--debug`, `--grep` и `--project` — их chef переводит в аргументы Playwright сам. Всё прочее — Playwright.
 
 Опечатку в имени опции поймает раннер, обычно с подсказкой:
 

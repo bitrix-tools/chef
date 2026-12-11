@@ -18,6 +18,13 @@ describe('routeRunnerArgs', () => {
 		assert.deepEqual(runnerArgs, []);
 	});
 
+	it('keeps --coverage with chef', () => {
+		const { chefArgs, runnerArgs } = routeRunnerArgs(['unit', 'main.core', '--coverage']);
+
+		assert.deepEqual(chefArgs, ['unit', 'main.core', '--coverage']);
+		assert.deepEqual(runnerArgs, []);
+	});
+
 	it('routes a Playwright flag to the runner', () => {
 		const { chefArgs, runnerArgs } = routeRunnerArgs(['e2e', 'main.core', '--update-snapshots']);
 

@@ -1,5 +1,6 @@
 import { ConfigStrategy } from '../../config-strategy';
 import { BundleConfig } from '../bundle-config';
+import { COVERAGE_METRICS, type CoverageMetric } from '../../../engines/test/coverage/create-coverage-report';
 
 export const testsStrategy = {
 	key: 'tests',
@@ -23,11 +24,35 @@ export const testsStrategy = {
 	},
 	validate(value: any): true | string
 	{
-		if (value && typeof value === 'object')
+		if (!value || typeof value !== 'object')
+		{
+			return 'Invalid \'test\' value';
+		}
+
+		const { coverage } = value;
+		if (coverage === undefined)
 		{
 			return true;
 		}
 
-		return 'Invalid \'test\' value';
+		if (!coverage || typeof coverage !== 'object' || Array.isArray(coverage))
+		{
+			return 'Invalid \'tests.coverage\' value: expected an object like { lines: 80, branches: 70 }';
+		}
+
+		for (const [metric, threshold] of Object.entries(coverage))
+		{
+			if (!COVERAGE_METRICS.includes(metric as CoverageMetric))
+			{
+				return `Unknown metric in 'tests.coverage': ${metric}. Use ${COVERAGE_METRICS.join(', ')}`;
+			}
+
+			if (typeof threshold !== 'number' || threshold < 0 || threshold > 100)
+			{
+				return `Invalid 'tests.coverage.${metric}' value: expected a percent from 0 to 100`;
+			}
+		}
+
+		return true;
 	},
 } satisfies ConfigStrategy<BundleConfig['tests']>

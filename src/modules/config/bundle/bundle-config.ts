@@ -51,6 +51,14 @@ export interface BundleConfig {
 			languageId?: string;
 			autoLoad?: boolean;
 		};
+		// Minimum coverage of the extension source by unit tests, in percent: a run with
+		// --coverage that falls below fails.
+		coverage?: {
+			statements?: number;
+			branches?: number;
+			functions?: number;
+			lines?: number;
+		};
 	};
 	rebuild?: string[];
 	/**

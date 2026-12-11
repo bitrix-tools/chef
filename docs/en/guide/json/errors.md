@@ -55,6 +55,7 @@ The `code` of a linter message is the rule id in ESLint format (`no-console`, `i
 | Code                              | Meaning                                              |
 |-----------------------------------|------------------------------------------------------|
 | `CF.TEST_FAILED`                  | At least one test failed.                            |
+| `CF.COVERAGE_BELOW_THRESHOLD`     | Unit test coverage is below the `bundle.config` threshold. |
 | `CF.PLAYWRIGHT_ERROR`             | Playwright launch error (e.g. browsers missing).     |
 | `CF.UNKNOWN_BROWSER`              | Unknown browser was requested.                       |
 | `CF.PLAYWRIGHT_CONFIG_NOT_FOUND`  | `playwright.config` not found.                       |

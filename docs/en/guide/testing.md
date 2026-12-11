@@ -81,6 +81,9 @@ chef test vendor.* --grep "should render"
 # List tests without running them
 chef test vendor.my-extension --list
 
+# Code coverage by unit tests
+chef test unit vendor.my-extension --coverage
+
 # Watch mode — rerun on changes
 chef test vendor.my-extension -w
 ```
@@ -246,6 +249,93 @@ A `Summary` at the end breaks the counts down per kind — unit and e2e separate
 
 Works for extensions (unit + e2e), modules (`chef test module`) and the `default` and `json` reporters. It can't be combined with `--watch` or `--reporter teamcity`: TeamCity service messages only describe a test run.
 
+### Code coverage
+
+`--coverage` shows how much of the extension code runs in unit tests:
+
+```bash
+chef test unit vendor.my-extension --coverage
+```
+
+A table follows the test results: a row per source file and the total.
+
+```
+ ✓ Unit tests
+   │ Coverage
+   │ File                    Stmts  Branch    Funcs    Lines  Uncovered lines
+   │ src/parser.ts          97.54%  90.78%   97.56%   96.38%  120,299,340,371
+   │ src/tokenizer.ts       99.42%  97.61%  100.00%   99.77%  251
+   │ src/url-policy.ts       0.00%   0.00%    0.00%    0.00%  1-2,5,7,9-14
+   │ All files              86.12%  80.40%   88.10%   85.31%
+   │
+   │ Report: vendor/my-extension/tests/unit/test-results/coverage/index.html
+```
+
+| Column | What counts |
+|--------|-------------|
+| `Stmts` | Statements and expressions |
+| `Branch` | Branches of conditions: `if`/`else`, `?:`, `&&`, `\|\|`, `??`, `case` |
+| `Funcs` | Functions and methods |
+| `Lines` | Lines with code, without blank lines and comments |
+| `Uncovered lines` | Lines that did not run at all or ran only in part (one of their branches did not) |
+
+Coverage counts the sources you write: TypeScript and JavaScript (Flow included) from the extension directory. The report leaves out:
+
+- the tests themselves — the `test/` and `tests/` directories;
+- built bundles from `dist/` and packages from `node_modules/`;
+- code of other extensions, even when a test imports it by a relative path.
+
+A file from `src/` that no test imports is in the table too, at 0%. Otherwise an untested file would simply be missing from the total and make it look higher.
+
+#### Report files
+
+Next to the unit tests, in `tests/unit/test-results/coverage/`, chef writes:
+
+| File | What for |
+|------|----------|
+| `index.html` | A report for the browser: the source of each file with uncovered lines and branches highlighted |
+| `lcov.info` | LCOV format, read by IDEs and coverage services |
+| `cobertura-coverage.xml` | Cobertura format: GitLab shows coverage in a merge request from it |
+
+Each run overwrites the report. Playwright keeps e2e test results in `test-results` too: if the directory is not in `.gitignore` yet, add it there.
+
+#### Coverage thresholds
+
+Minimum coverage is set in the extension's `bundle.config.js`, in percent:
+
+```js
+module.exports = {
+	input: 'src/index.ts',
+	output: 'dist/index.bundle.js',
+	namespace: 'BX.Vendor',
+	tests: {
+		coverage: {
+			lines: 80,
+			branches: 70,
+		},
+	},
+};
+```
+
+The metrics are `statements`, `branches`, `functions` and `lines`. A metric without a threshold is not checked. When the extension total falls below a threshold, a run with `--coverage` fails even if every test passed:
+
+```
+ ✗ Unit tests (coverage below threshold)
+   │ ...
+   │ Coverage of lines 72.5% is below the threshold of 80%
+```
+
+The exit code is `1`. Without `--coverage` thresholds are not checked, so a regular test run is not slowed down.
+
+#### Limitations
+
+- Coverage is measured in Chromium only: Firefox and WebKit have no API for it. Tests run in them as usual, and when the run has no Chromium at all, chef warns and suggests `--project chromium`.
+- Unit tests only. E2E tests open a Bitrix page with already built bundles, so `chef test e2e --coverage` and `chef test module --coverage` exit with an error. `chef test --coverage` runs both kinds and measures coverage of unit tests only.
+- Tests run slower under coverage: the browser counts every block of code that runs. How much slower depends on the tests; tests with long loops show it most.
+- `--list` and `--debug` do not measure coverage.
+
+With `--reporter json` the total and the files come in the `coverage` field of the unit part (see the [response format](./json/response-format#test)), and a shortfall comes as a `CF.COVERAGE_BELOW_THRESHOLD` error. With `--reporter teamcity` the table is printed after the test results.
+
 ### Browsers
 
 Without `--project`, tests follow the projects of `playwright.config.ts`:
@@ -293,7 +383,7 @@ The common ones are listed in `chef test e2e --help`, but that list is not exhau
 
 Options are passed with every reporter (`default`, `json`, `teamcity`) and for `chef test module`. This applies to e2e tests — unit tests have no separate runner process to pass options to: `chef test unit` says so explicitly, and without a subcommand (`chef test vendor.my-extension`) the options apply to the e2e part of the run.
 
-chef keeps the options that drive chef itself: `--watch`, `--path`, `--console`, `--list`, `--reporter`, `--cdp-port`, plus `--headed`, `--debug`, `--grep` and `--project`, which chef translates into runner arguments of its own. Everything else belongs to Playwright.
+chef keeps the options that drive chef itself: `--watch`, `--path`, `--console`, `--list`, `--coverage`, `--reporter`, `--cdp-port`, plus `--headed`, `--debug`, `--grep` and `--project`, which chef translates into runner arguments of its own. Everything else belongs to Playwright.
 
 A typo in an option name is caught by the runner, usually with a suggestion:
 

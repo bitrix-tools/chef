@@ -6,10 +6,11 @@ import { checkBaseUrlWarning } from '../check-env-test';
 import { findPlaywrightConfig, getBrowsersFromConfig } from '../../../modules/engines/test/unit/playwright/find-playwright-config';
 import { showsBrowserConsole } from '../console-target';
 import { Environment } from '../../../environment/environment';
+import { formatCoverageReport } from '../../../modules/engines/test/coverage/format-coverage-report';
 
 import type { BasePackage } from '../../../modules/packages/base-package';
 import type { Task, TaskResult, TaskDetail } from '../../../modules/task/task-types';
-import type { BrowserType, ConsoleLog, TestToken } from '../../../modules/engines/test/test-types';
+import type { BrowserType, ConsoleLog, TestToken, UnitTestCoverage } from '../../../modules/engines/test/test-types';
 
 function deduplicateConsoleLogs(sets: ConsoleLog[][]): ConsoleLog[]
 {
@@ -157,6 +158,44 @@ export function runUnitTestsTask(extension: BasePackage, args: Record<string, an
 		return getBrowsersFromConfig(config);
 	};
 
+	// Appends the coverage of the run to the task result. A run below a coverage threshold
+	// fails even when every test passed.
+	const withCoverage = async (result: TaskResult, coverage: UnitTestCoverage | undefined): Promise<TaskResult> => {
+		if (!args.coverage)
+		{
+			return result;
+		}
+
+		if (!coverage)
+		{
+			return {
+				...result,
+				details: [
+					...(result.details ?? []),
+					{
+						type: 'block',
+						text: 'Coverage is measured in Chromium only, and this run had no Chromium. Add it with --project chromium.',
+						color: 'yellow',
+					},
+				],
+			};
+		}
+
+		const report = await extension.reportUnitTestCoverage(coverage);
+		const isBelowThreshold = report.shortfalls.length > 0;
+
+		return {
+			...result,
+			title: isBelowThreshold && result.status !== 'failed' ? 'Unit tests (coverage below threshold)' : result.title,
+			status: isBelowThreshold ? 'failed' : result.status,
+			details: [
+				...(result.details ?? []),
+				{ type: 'block', text: formatCoverageReport(report) },
+			],
+			metrics: { ...result.metrics, coverage: report },
+		};
+	};
+
 	// Cheap up-front check: no unit test files means there's nothing to run, so skip before
 	// launching a browser or building the test bundle. Without this an explicitly named
 	// extension (chef test main.core) would spin up a browser only to report "no test files".
@@ -245,6 +284,7 @@ export function runUnitTestsTask(extension: BasePackage, args: Record<string, an
 			const consoleLogSets: ConsoleLog[][] = [];
 			const allErrors: Error[] = [];
 			let hasTests = false;
+			let coverage: UnitTestCoverage | undefined;
 
 			const promises = browsers.map(async (browserType) => {
 				const label = BROWSER_LABEL[browserType] ?? browserType;
@@ -259,6 +299,11 @@ export function runUnitTestsTask(extension: BasePackage, args: Record<string, an
 				if (testResult.errors.length > 0)
 				{
 					allErrors.push(...testResult.errors);
+				}
+
+				if (testResult.coverage)
+				{
+					coverage = testResult.coverage;
 				}
 
 				const hasTestTokens = testResult.report.some(
@@ -326,12 +371,12 @@ export function runUnitTestsTask(extension: BasePackage, args: Record<string, an
 					const allConsoleLogs = showsBrowserConsole(args.console) ? deduplicateConsoleLogs(consoleLogSets) : [];
 					const { passed, failed, failures, flaky, flakyTests } = reporter.finish({ consoleLogs: allConsoleLogs });
 
-					return {
+					return withCoverage({
 						title: failed > 0 ? `Unit tests (${failed} failed)` : 'Unit tests',
 						status: 'failed',
 						details,
 						metrics: { passed, failed, failures, flaky, flakyTests },
-					};
+					}, coverage);
 				}
 
 				reporter.clearStatus();
@@ -417,11 +462,11 @@ export function runUnitTestsTask(extension: BasePackage, args: Record<string, an
 				? (missing > 0 ? `Unit tests (${missing} unreported)` : 'Unit tests')
 				: `Unit tests (${failed} failed)`;
 
-			return {
+			return withCoverage({
 				title,
 				status: failed === 0 && missing === 0 ? 'passed' : 'failed',
 				metrics: { passed, failed, failures, flaky, flakyTests, unreported: missing },
-			};
+			}, coverage);
 		},
 	};
 }

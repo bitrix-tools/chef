@@ -21,6 +21,7 @@ import type { SourceMap } from 'rollup';
 import type { TestFileLoadError } from './test-file-loader';
 import type {
 	UnitTestOptions,
+	UnitTestCoverage,
 	TestResult,
 	TestToken,
 	ConsoleLog,
@@ -255,6 +256,28 @@ export class PlaywrightUnitStrategy extends UnitTestStrategy
 					: reason,
 				stack: location ? `    at ${location}` : undefined,
 			},
+		};
+	}
+
+	// Only the test bundle counts: it holds the extension source and the tests, while every
+	// other script on the page belongs to the test runner or to other extensions.
+	static #toCoverage(
+		entries: Array<{ url: string; source?: string; functions: unknown[] }>,
+		bundleCode: string,
+		sourceMap: SourceMap | null,
+	): UnitTestCoverage | undefined
+	{
+		const bundleEntry = entries.find((entry) => entry.source === bundleCode);
+		if (!bundleEntry || !sourceMap)
+		{
+			return undefined;
+		}
+
+		return {
+			url: 'chef-test-bundle.js',
+			source: bundleCode,
+			functions: bundleEntry.functions,
+			sourceMap,
 		};
 	}
 
@@ -588,6 +611,14 @@ export class PlaywrightUnitStrategy extends UnitTestStrategy
 
 			await page.addScriptTag({ content: TEST_FILE_LOADER_SCRIPT });
 
+			// Started right before the bundle is injected: the test page's own scripts are of
+			// no interest. The bundle is an inline script without a URL, hence anonymous ones.
+			const collectsCoverage = Boolean(options.coverage) && browserType === 'chromium' && !options.listOnly;
+			if (collectsCoverage)
+			{
+				await page.coverage.startJSCoverage({ reportAnonymousScripts: true, resetOnNavigation: false });
+			}
+
 			// Inject test scripts (after debugger is connected when cdpPort is set). Empty when
 			// every selected file failed to build: there is nothing to inject.
 			if (codeWithSourceMap)
@@ -680,6 +711,10 @@ export class PlaywrightUnitStrategy extends UnitTestStrategy
 				});
 			});
 
+			const coverage = collectsCoverage
+				? PlaywrightUnitStrategy.#toCoverage(await page.coverage.stopJSCoverage(), codeWithSourceMap, sourceMap)
+				: undefined;
+
 			// Tokens arrive via exposeFunction (CDP) — already received by this point
 
 			// A broken file is reported as a failed entry under its name: it shows up among the
@@ -728,6 +763,7 @@ export class PlaywrightUnitStrategy extends UnitTestStrategy
 				consoleLogs,
 				errors: [],
 				debugCleanup,
+				coverage,
 			};
 		}
 		catch (error)

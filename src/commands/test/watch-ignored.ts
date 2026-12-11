@@ -1,7 +1,7 @@
 /**
  * Builds the `ignored` matcher for the `chef test --watch` watchers: source maps and
- * anything inside a `dist` directory, which build output writes and which must not
- * trigger a rerun.
+ * anything inside a `dist` or `test-results` directory, which build output and test
+ * reports (coverage among them) write and which must not trigger a rerun.
  *
  * chokidar treats strings in `ignored` as exact paths, not globs, so a function is
  * used. Only the part of the path inside a watched directory is checked, so a `dist`
@@ -25,7 +25,9 @@ export function createWatchIgnoredMatcher(watchedDirectories: string[]): (filePa
 			return false;
 		}
 
-		return relativeSegments.includes('dist') || relativeSegments.at(-1).endsWith('.map');
+		return relativeSegments.includes('dist')
+			|| relativeSegments.includes('test-results')
+			|| relativeSegments.at(-1).endsWith('.map');
 	};
 }
 

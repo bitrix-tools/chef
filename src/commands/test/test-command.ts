@@ -23,6 +23,7 @@ import { CF } from '../../diagnostics/diagnostic-codes';
 import { printSummary, printTaskErrors } from '../../shared/print-summary';
 import { isValidConsoleValue, consoleTargetValues } from './console-target';
 import { createWatchIgnoredMatcher } from './watch-ignored';
+import { formatCoverageReport } from '../../modules/engines/test/coverage/format-coverage-report';
 
 function parseConsoleOption(value: string): string
 {
@@ -39,7 +40,7 @@ import { createReporterOption } from '../../shared/options/reporter-option';
 
 import type { BasePackage } from '../../modules/packages/base-package';
 import type { Task, TaskGroupResult } from '../../modules/task/task-types';
-import type { BrowserType, TestToken } from '../../modules/engines/test/test-types';
+import type { BrowserType, TestToken, UnitTestCoverage } from '../../modules/engines/test/test-types';
 import type { FSWatcher } from 'chokidar';
 
 type RunTestsOptions = {
@@ -122,6 +123,7 @@ function runTestsTeamcity({ extensions, args, type }: RunTestsOptions): void
 						webkit: 'WebKit',
 					};
 
+					let coverage: UnitTestCoverage | undefined;
 					const browserPromises = browsers.map(async (browserType) => {
 						const label = browserLabels[browserType] ?? browserType;
 
@@ -136,6 +138,8 @@ function runTestsTeamcity({ extensions, args, type }: RunTestsOptions): void
 							hasErrors = true;
 						}
 
+						coverage ??= result.coverage;
+
 						if (result.debugCleanup)
 						{
 							await result.debugCleanup();
@@ -143,6 +147,17 @@ function runTestsTeamcity({ extensions, args, type }: RunTestsOptions): void
 					});
 
 					await Promise.all(browserPromises);
+
+					if (coverage)
+					{
+						const coverageReport = await extension.reportUnitTestCoverage(coverage);
+						console.log('');
+						console.log(formatCoverageReport(coverageReport));
+						if (coverageReport.shortfalls.length > 0)
+						{
+							hasErrors = true;
+						}
+					}
 				}
 
 				if (type !== 'unit')
@@ -261,6 +276,7 @@ function toJsonTestOptions(args: Record<string, any>): TestOptions
 		project: args.project,
 		listOnly: args.list,
 		runnerArgs: args.runnerArgs,
+		coverage: args.coverage,
 	};
 }
 
@@ -302,6 +318,23 @@ function reportTeamcityListing(args: Record<string, any>): boolean
 	return true;
 }
 
+/**
+ * Coverage is measured for unit tests only: e2e tests drive a page served by the Bitrix
+ * install, whose scripts are built bundles chef does not run.
+ */
+async function reportE2eCoverage(args: Record<string, any>): Promise<never>
+{
+	const message = '--coverage measures unit tests only: use chef test unit --coverage';
+	if (args.reporter === 'json')
+	{
+		await denyJsonOption(message);
+	}
+
+	console.log('');
+	console.log(chalk.yellow(message));
+	process.exit(1);
+}
+
 async function runTestsJson({ extensions, args, type }: RunTestsOptions): Promise<void>
 {
 	if (args.watch)
@@ -337,6 +370,12 @@ function runTests({ extensions, args, type }: RunTestsOptions): void
 	if (reportTeamcityListing(args))
 	{
 		process.exit(1);
+	}
+
+	if (args.coverage && type === 'e2e')
+	{
+		void reportE2eCoverage(args);
+		return;
 	}
 
 	if (args.reporter === 'json')
@@ -536,6 +575,7 @@ const commonOptions = (cmd: Command, forwardsToRunner = true) => cmd
 	.option('--console [target]', 'Print test output: browser (in-page console), node (test process stdout), or all. Bare --console means browser.', parseConsoleOption)
 	.option('--cdp-port <port>', 'Launch browser with Chrome DevTools Protocol on this port', parseInt)
 	.option('--list', 'List the tests that would run, without running them')
+	.option('--coverage', 'Measure code coverage of the extension source by unit tests (Chromium)')
 	.addHelpText('after', forwardsToRunner ? PLAYWRIGHT_HELP : '');
 
 function resolveModules(rawModules: string[]): { modules: string[]; file?: string }
@@ -594,6 +634,11 @@ function runModuleTestsTeamcity(modules: string[], args: Record<string, any>): v
 
 async function runModuleTests(rawModules: string[], args: Record<string, any>): Promise<void>
 {
+	if (args.coverage)
+	{
+		await reportE2eCoverage(args);
+	}
+
 	// JSON must always emit parseable output, so resolve modules here (without the
 	// text-printing / exit that resolveModules does) and let the JSON layer report an
 	// unresolved target as a valid result.
