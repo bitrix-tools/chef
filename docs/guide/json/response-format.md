@@ -197,6 +197,7 @@ type CoverageReport = {
     uncoveredLines: string;                         // непокрытые строки диапазонами: '11-13,23'
   }[];
   outputDirectory: string;                          // где lcov.info, cobertura-coverage.xml, index.html
+  thresholds: Partial<Record<'statements' | 'branches' | 'functions' | 'lines', number>>;  // пороги из bundle.config; {}, если не заданы
   shortfalls: { metric: string; actual: number; expected: number }[];  // метрики ниже порога из bundle.config
   warnings: string[];                               // что не вошло в отчёт и почему: бандл другой сборки на стенде, нет source map
 };

@@ -40,6 +40,8 @@ export type CoverageReport = {
 	files: CoverageFile[];
 	// Directory the report files went to: lcov.info, cobertura-coverage.xml, index.html.
 	outputDirectory: string;
+	// Thresholds of bundle.config the summary was checked against; empty when none is set.
+	thresholds: CoverageThresholds;
 	// Metrics below their threshold; empty when every threshold is met or none is set.
 	shortfalls: CoverageShortfall[];
 	// Code left out of the report and why, e.g. a bundle the stand serves in another build.
@@ -128,12 +130,13 @@ export async function createCoverageReport(options: CreateCoverageReportOptions)
 		}))
 		.sort((left, right) => left.file.localeCompare(right.file));
 
-	const summary = sumUp(files);
+	const summary = sumUpCoverage(files);
 
 	return {
 		summary,
 		files,
 		outputDirectory: options.outputDirectory,
+		thresholds: options.thresholds ?? {},
 		shortfalls: findShortfalls(summary, options.thresholds ?? {}),
 		warnings: options.warnings ?? [],
 	};
@@ -156,7 +159,8 @@ function toCounter(covered: number, total: number): CoverageCounter
 	return { covered, total, pct };
 }
 
-function sumUp(files: CoverageFile[]): CoverageSummary
+// The summary of several files together, e.g. of a directory.
+export function sumUpCoverage(files: CoverageFile[]): CoverageSummary
 {
 	return Object.fromEntries(COVERAGE_METRICS.map((metric) => {
 		const covered = files.reduce((sum, file) => sum + file.summary[metric].covered, 0);

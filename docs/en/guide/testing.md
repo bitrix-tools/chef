@@ -259,27 +259,44 @@ chef test e2e vendor.my-extension --coverage
 chef test module vendor --coverage
 ```
 
-A table follows the test results: a row per source file and the total.
+A table follows the test results: the source files by directory, with the total of each directory, and the total of all files.
 
 ```
  ✓ Unit tests
    │ Coverage
-   │ File                    Stmts  Branch    Funcs    Lines  Uncovered lines
-   │ src/parser.ts          97.54%  90.78%   97.56%   96.38%  120,299,340,371
-   │ src/tokenizer.ts       99.42%  97.61%  100.00%   99.77%  251
-   │ src/url-policy.ts       0.00%   0.00%    0.00%    0.00%  1-2,5,7,9-14
-   │ All files              86.12%  80.40%   88.10%   85.31%
+   │ File                         Lines  Branches  Functions  Statements  Uncovered lines
+   │ ───────────────────────────────────────────────────────────────────────────────────────
+   │ src/
+   │   nodes/                     99.3%     98.4%       100%       99.4%
+   │     element-node.ts          97.2%     93.7%       100%       97.6%  120, 299
+   │     3 files covered in full
+   │   parser.ts                  96.3%     90.7%      97.5%       97.5%  120, 299, 340, 371
+   │   tokenizer.ts               99.7%     97.6%       100%       99.4%  251
+   │   url-policy.ts                 0%        0%         0%          0%  1-2, 5, 7, 9-14
+   │ ───────────────────────────────────────────────────────────────────────────────────────
+   │ All files                    85.3%     80.4%      88.1%       86.1%
+   │ Threshold                      80%       70%
    │
    │ Report: vendor/my-extension/tests/unit/test-results/coverage/index.html
 ```
 
 | Column | What counts |
 |--------|-------------|
-| `Stmts` | Statements and expressions |
-| `Branch` | Branches of conditions: `if`/`else`, `?:`, `&&`, `\|\|`, `??`, `case` |
-| `Funcs` | Functions and methods |
 | `Lines` | Lines with code, without blank lines and comments |
-| `Uncovered lines` | Lines that did not run at all or ran only in part (one of their branches did not) |
+| `Branches` | Branches of conditions: `if`/`else`, `?:`, `&&`, `\|\|`, `??`, `case` |
+| `Functions` | Functions and methods |
+| `Statements` | Statements and expressions |
+| `Uncovered lines` | Lines that did not run at all or ran only in part (one of their branches did not). When the ranges do not fit, the end tells how many more there are: `+12` |
+
+The table shows where coverage is missing:
+
+- a directory covered in full takes one row, without its files;
+- files covered in full fold into one row: `3 files covered in full`;
+- a directory of one file shows as one row with the path: `lib/uri/parse-url.ts`;
+- percents are rounded down to tenths: 79.99% shows as 79.9%, not 80%;
+- when [thresholds](#coverage-thresholds) are set in `bundle.config.js`, the `Threshold` row under the total shows them: green when met, red when not.
+
+The HTML report lists every file.
 
 Coverage counts the sources you write: TypeScript and JavaScript (Flow included) from the extension directory. The report leaves out:
 
