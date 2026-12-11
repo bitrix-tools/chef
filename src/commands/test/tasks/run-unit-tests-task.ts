@@ -158,15 +158,20 @@ export function runUnitTestsTask(extension: BasePackage, args: Record<string, an
 		return getBrowsersFromConfig(config);
 	};
 
-	const withCoverage = async (result: TaskResult, coverage: BundleCoverage | undefined): Promise<TaskResult> => {
+	const withCoverage = async (
+		result: TaskResult,
+		coverage: BundleCoverage | undefined,
+		hasChromium: boolean,
+	): Promise<TaskResult> => {
 		if (!args.coverage)
 		{
 			return result;
 		}
 
+		// Chromium without coverage: its run failed, and the failure tells why.
 		if (!coverage)
 		{
-			return appendNoChromiumWarning(result);
+			return hasChromium ? result : appendNoChromiumWarning(result);
 		}
 
 		return appendCoverage(result, await extension.reportUnitTestCoverage(coverage));
@@ -347,12 +352,16 @@ export function runUnitTestsTask(extension: BasePackage, args: Record<string, an
 					const allConsoleLogs = showsBrowserConsole(args.console) ? deduplicateConsoleLogs(consoleLogSets) : [];
 					const { passed, failed, failures, flaky, flakyTests } = reporter.finish({ consoleLogs: allConsoleLogs });
 
-					return withCoverage({
+					const result: TaskResult = {
 						title: failed > 0 ? `Unit tests (${failed} failed)` : 'Unit tests',
 						status: 'failed',
 						details,
 						metrics: { passed, failed, failures, flaky, flakyTests },
-					}, coverage);
+					};
+
+					// An errored run may have had Chromium and lost it to the error: no reason
+					// to ask for Chromium.
+					return withCoverage(result, coverage, true);
 				}
 
 				reporter.clearStatus();
@@ -442,7 +451,7 @@ export function runUnitTestsTask(extension: BasePackage, args: Record<string, an
 				title,
 				status: failed === 0 && missing === 0 ? 'passed' : 'failed',
 				metrics: { passed, failed, failures, flaky, flakyTests, unreported: missing },
-			}, coverage);
+			}, coverage, browsers.includes('chromium'));
 		},
 	};
 }

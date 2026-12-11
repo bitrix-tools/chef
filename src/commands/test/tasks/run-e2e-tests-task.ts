@@ -16,15 +16,21 @@ import type { ScriptCoverage } from '../../../modules/engines/test/test-types';
  */
 export function createE2eTestsTask(target: E2eTarget, args: Record<string, any>): Task
 {
-	const withCoverage = async (result: TaskResult, scripts: ScriptCoverage[] | undefined): Promise<TaskResult> => {
+	const withCoverage = async (
+		result: TaskResult,
+		scripts: ScriptCoverage[] | undefined,
+		hasChromium: boolean,
+	): Promise<TaskResult> => {
 		if (!args.coverage)
 		{
 			return result;
 		}
 
+		// Chromium without coverage: its tests failed before a page opened, as a spec that
+		// does not load, and the failure tells why.
 		if (!scripts)
 		{
-			return appendNoChromiumWarning(result);
+			return hasChromium ? result : appendNoChromiumWarning(result);
 		}
 
 		return appendCoverage(result, await target.reportCoverage(scripts));
@@ -117,12 +123,16 @@ export function createE2eTestsTask(target: E2eTarget, args: Record<string, any>)
 						nodeOutput: showsNodeOutput(args.console) ? testResult.nodeOutput : undefined,
 					});
 
-					return withCoverage({
+					const result: TaskResult = {
 						title: failed > 0 ? `E2E tests (${failed} failed)` : 'E2E tests (errored)',
 						status: 'failed',
 						details,
 						metrics: { passed, failed, failures, browsers, flaky, flakyTests },
-					}, testResult.scriptCoverage);
+					};
+
+					// An errored run may have had Chromium and lost it to the error: no reason
+					// to ask for Chromium.
+					return withCoverage(result, testResult.scriptCoverage, true);
 				}
 
 				reporter.stop();
@@ -164,7 +174,7 @@ export function createE2eTestsTask(target: E2eTarget, args: Record<string, any>)
 				title,
 				status: failed === 0 && missing === 0 ? 'passed' : 'failed',
 				metrics: { passed, failed, failures, browsers, flaky, flakyTests, unreported: missing },
-			}, testResult.scriptCoverage);
+			}, testResult.scriptCoverage, browsers.some((browser) => browser.name === 'Chromium'));
 		},
 	};
 }

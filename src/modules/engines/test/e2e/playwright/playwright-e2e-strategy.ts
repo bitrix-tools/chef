@@ -382,7 +382,13 @@ export class PlaywrightE2EStrategy extends E2ETestStrategy
 				continue;
 			}
 
-			const file = runError.location?.file ?? PlaywrightE2EStrategy.#findSpecInStack(runError.stack, testsDirectory);
+			// A missing package in an ES module is placed at "<anonymous>": then only the
+			// message names the spec ("imported from .../link.spec.ts").
+			const located = runError.location && path.isAbsolute(runError.location.file) ? runError.location : undefined;
+			const fileInStack = located ? null : PlaywrightE2EStrategy.#findSpecInStack(runError.stack, testsDirectory);
+			const file = located?.file
+				?? fileInStack
+				?? PlaywrightE2EStrategy.#findSpecInMessage(runError.message, testsDirectory);
 			if (!file)
 			{
 				return [];
@@ -396,9 +402,10 @@ export class PlaywrightE2EStrategy extends E2ETestStrategy
 			// The message repeats the file path and ends with a code frame; the frame is
 			// rendered from the location instead.
 			const firstLine = runError.message.split('\n')[0].replace(`${file}: `, '');
-			const location = runError.location
-				? `    at ${file}:${runError.location.line}:${runError.location.column + 1}`
-				: runError.stack;
+			// A stack that does not pass through the spec says nothing about it.
+			const location = located
+				? `    at ${file}:${located.line}:${located.column + 1}`
+				: (fileInStack ? runError.stack : undefined);
 
 			brokenFiles.set(file, {
 				file,
@@ -414,6 +421,20 @@ export class PlaywrightE2EStrategy extends E2ETestStrategy
 		for (const match of (stack ?? '').matchAll(/(?:\(|at )((?:[A-Za-z]:)?[\\/][^():\n]+):\d+:\d+/g))
 		{
 			const file = match[1];
+			if (PlaywrightE2EStrategy.#findTestsDirectory(file, testsDirectory) && SPEC_FILE_PATTERN.test(file))
+			{
+				return file;
+			}
+		}
+
+		return null;
+	}
+
+	static #findSpecInMessage(message: string, testsDirectory: string): string | null
+	{
+		for (const match of message.matchAll(/(?:[A-Za-z]:)?[\\/][^\s'"`]+/g))
+		{
+			const file = match[0];
 			if (PlaywrightE2EStrategy.#findTestsDirectory(file, testsDirectory) && SPEC_FILE_PATTERN.test(file))
 			{
 				return file;

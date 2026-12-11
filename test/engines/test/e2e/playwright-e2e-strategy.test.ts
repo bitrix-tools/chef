@@ -106,6 +106,33 @@ describe('PlaywrightE2EStrategy error surfacing', function () {
 		assert.include(failed.find((token) => token.suite[0] === 'syntax.spec.ts').error.stack, 'syntax.spec.ts:3:');
 	});
 
+	it('reports a spec of an ES module that imports a missing package under its file name', async () => {
+		// In an ES module Playwright places this error at "<anonymous>": only the message
+		// names the spec ("imported from .../package.spec.ts").
+		fs.writeFileSync(path.join(tmpDir, 'package.json'), '{ "type": "module" }');
+		fs.writeFileSync(
+			path.join(tmpDir, 'playwright.config.ts'),
+			"export default { testDir: './tests', projects: [{ name: 'chromium', use: { defaultBrowserType: 'chromium' } }] };",
+		);
+		fs.writeFileSync(
+			path.join(testsDir, 'package.spec.ts'),
+			"import { parse } from 'chef-no-such-package';\nimport { test } from '@playwright/test';\ntest('x', () => { void parse; });",
+		);
+		fs.writeFileSync(
+			path.join(testsDir, 'working.spec.ts'),
+			"import { test, expect } from '@playwright/test';\ntest('works', () => { expect(1).toBe(1); });",
+		);
+
+		const result = await new PlaywrightE2EStrategy().run({ ...options(), project: 'chromium' });
+
+		assert.deepEqual(result.errors.map((error) => error.message), []);
+		assert.isTrue(result.report.some((token) => token.id === 'TEST_PASSED' && token.title === 'works'));
+		const failed = result.report.filter((token) => token.id === 'TEST_FAILED');
+		assert.deepEqual(failed.map((token) => token.suite[0]), ['package.spec.ts']);
+		assert.include(failed[0].error.message, 'chef-no-such-package');
+		assert.notInclude(failed[0].error.stack ?? '', '<anonymous>');
+	});
+
 	it('reports the broken specs without an error when no spec can load', async () => {
 		writeBrokenSpecs();
 
