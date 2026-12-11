@@ -1,7 +1,6 @@
 import * as fs from 'node:fs';
 
 import chalk from 'chalk';
-import boxen from 'boxen';
 
 import { Environment } from '../../environment/environment';
 import { findEnvTestFile, readEnvTestFile } from '../../modules/engines/test/env-test-file';
@@ -16,78 +15,60 @@ function findEnvTestPath(packageRoot: string): string | null
 	return findEnvTestFile(packageRoot, Environment.getRoot());
 }
 
-function showWarning(lines: string[]): void
-{
-	console.log('');
-	console.log(boxen(lines.join('\n'), {
-		padding: 1,
-		borderStyle: 'round',
-		borderColor: 'yellow',
-		title: chalk.yellow.bold('Warning'),
-	}));
-}
-
-export function checkBaseUrlWarning(baseURL: string | undefined, packageRoot: string): void
+/**
+ * What to set in .env.test when the tests would run against the default base URL; once per
+ * run, null otherwise.
+ */
+export function getBaseUrlWarning(baseURL: string | undefined, packageRoot: string): string | null
 {
 	if (baseUrlWarningShown)
 	{
-		return;
+		return null;
 	}
 
 	if (baseURL && baseURL !== DEFAULT_BASE_URL)
 	{
-		return;
+		return null;
 	}
 
 	const envTestPath = findEnvTestPath(packageRoot);
 	if (!envTestPath)
 	{
-		return;
+		return null;
 	}
 
-	const hasEnvTest = fs.existsSync(envTestPath);
-	const lines: string[] = [];
-
-	if (!hasEnvTest)
-	{
-		lines.push(`${chalk.bold('.env.test')} not found next to playwright.config.ts.`);
-		lines.push('');
-		lines.push(`Tests will use the default ${chalk.cyan(DEFAULT_BASE_URL)} as base URL.`);
-		lines.push(`Create ${chalk.bold('.env.test')} with your local Bitrix URL:`);
-		lines.push('');
-		lines.push(chalk.dim('  BASE_URL=http://your-local-bitrix.test'));
-	}
-	else
-	{
-		lines.push(`${chalk.bold('BASE_URL')} is not set in ${chalk.bold('.env.test')}.`);
-		lines.push('');
-		lines.push(`Tests will use the default ${chalk.cyan(DEFAULT_BASE_URL)} as base URL.`);
-		lines.push(`Set your local Bitrix URL in ${chalk.bold('.env.test')}:`);
-		lines.push('');
-		lines.push(chalk.dim('  BASE_URL=http://your-local-bitrix.test'));
-	}
-
-	showWarning(lines);
 	baseUrlWarningShown = true;
+
+	const lines = fs.existsSync(envTestPath)
+		? [`${chalk.bold('BASE_URL')} is not set in ${chalk.bold('.env.test')}: the tests run against ${chalk.cyan(DEFAULT_BASE_URL)}.`]
+		: [`${chalk.bold('.env.test')} is not found next to playwright.config.ts: the tests run against ${chalk.cyan(DEFAULT_BASE_URL)}.`];
+	lines.push(`Set the URL of your local Bitrix in ${chalk.bold('.env.test')}:`);
+	lines.push(chalk.dim('  BASE_URL=http://your-local-bitrix.test'));
+
+	return lines.join('\n');
 }
 
-export function checkCredentialsWarning(packageRoot: string): void
+/**
+ * What to set in .env.test when the auth fixture has no credentials; once per run, null
+ * otherwise.
+ */
+export function getCredentialsWarning(packageRoot: string): string | null
 {
 	if (credentialsWarningShown)
 	{
-		return;
+		return null;
 	}
 
 	const envTestPath = findEnvTestPath(packageRoot);
 	if (!envTestPath || !fs.existsSync(envTestPath))
 	{
-		return;
+		return null;
 	}
 
 	const vars = readEnvTestFile(envTestPath);
 	if (vars.LOGIN && vars.PASSWORD)
 	{
-		return;
+		return null;
 	}
 
 	const missing: string[] = [];
@@ -100,15 +81,12 @@ export function checkCredentialsWarning(packageRoot: string): void
 		missing.push('PASSWORD');
 	}
 
-	const lines: string[] = [];
-	lines.push(`${chalk.bold(missing.join(' and '))} not set in ${chalk.bold('.env.test')}.`);
-	lines.push('');
-	lines.push('E2E tests that use the auth fixture will not be able to log in.');
-	lines.push(`Add credentials to ${chalk.bold('.env.test')}:`);
-	lines.push('');
-	lines.push(chalk.dim('  LOGIN=admin'));
-	lines.push(chalk.dim('  PASSWORD=your-password'));
-
-	showWarning(lines);
 	credentialsWarningShown = true;
+
+	return [
+		`${chalk.bold(missing.join(' and '))} not set in ${chalk.bold('.env.test')}: e2e tests that use the auth fixture cannot log in.`,
+		`Add them to ${chalk.bold('.env.test')}:`,
+		chalk.dim('  LOGIN=admin'),
+		chalk.dim('  PASSWORD=your-password'),
+	].join('\n');
 }

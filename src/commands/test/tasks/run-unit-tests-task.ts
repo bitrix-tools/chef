@@ -2,11 +2,12 @@ import chalk from 'chalk';
 import boxen from 'boxen';
 
 import { createReporter } from '../create-reporter';
-import { checkBaseUrlWarning } from '../check-env-test';
+import { getBaseUrlWarning } from '../check-env-test';
 import { findPlaywrightConfig, getBrowsersFromConfig } from '../../../modules/engines/test/unit/playwright/find-playwright-config';
 import { showsBrowserConsole } from '../console-target';
 import { Environment } from '../../../environment/environment';
 import { appendCoverage, appendNoChromiumWarning } from './append-coverage';
+import { withWarning } from './with-warning';
 
 import type { BasePackage } from '../../../modules/packages/base-package';
 import type { Task, TaskResult, TaskDetail } from '../../../modules/task/task-types';
@@ -142,6 +143,8 @@ const NO_BROWSER_PROJECTS_RESULT: TaskResult = {
 
 export function runUnitTestsTask(extension: BasePackage, args: Record<string, any>): Task
 {
+	let baseUrlWarning: string | null = null;
+
 	const resolveBrowsers = async (): Promise<BrowserType[]> => {
 		if (args.project)
 		{
@@ -153,7 +156,7 @@ export function runUnitTestsTask(extension: BasePackage, args: Record<string, an
 
 		const config = await findPlaywrightConfig(extension.getPath(), Environment.getRoot());
 
-		checkBaseUrlWarning(config?.use?.baseURL, extension.getPath());
+		baseUrlWarning = getBaseUrlWarning(config?.use?.baseURL, extension.getPath());
 
 		return getBrowsersFromConfig(config);
 	};
@@ -184,7 +187,7 @@ export function runUnitTestsTask(extension: BasePackage, args: Record<string, an
 
 	if (args.debug)
 	{
-		return {
+		return withWarning({
 			title: 'Unit tests',
 			run: async (onUpdate): Promise<TaskResult> => {
 				if (await noTestFiles())
@@ -200,10 +203,10 @@ export function runUnitTestsTask(extension: BasePackage, args: Record<string, an
 
 				return createDebugTask(extension, args, browsers).run(onUpdate);
 			},
-		};
+		}, () => baseUrlWarning);
 	}
 
-	return {
+	return withWarning({
 		title: 'Unit tests',
 		run: async (onUpdate): Promise<TaskResult> => {
 			if (await noTestFiles())
@@ -453,5 +456,5 @@ export function runUnitTestsTask(extension: BasePackage, args: Record<string, an
 				metrics: { passed, failed, failures, flaky, flakyTests, unreported: missing },
 			}, coverage, browsers.includes('chromium'));
 		},
-	};
+	}, () => baseUrlWarning);
 }

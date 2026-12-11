@@ -86,6 +86,7 @@ function renderBlock(detail: TaskBlock, indent: string): string
 export class TaskReporter
 {
 	readonly #results: TaskResult[] = [];
+	#endsWithBlock = false;
 	readonly #startTime: number;
 	readonly #groupTitle: string;
 	readonly #isGroup: boolean;
@@ -124,6 +125,13 @@ export class TaskReporter
 	startTask(title: string): void
 	{
 		this.#printTitle();
+
+		// A block (a table, a warning) is a paragraph: the next task starts apart from it.
+		if (this.#endsWithBlock)
+		{
+			console.log('');
+			this.#endsWithBlock = false;
+		}
 		this.#spinnerText = title;
 		this.#spinnerFrame = 0;
 
@@ -179,6 +187,8 @@ export class TaskReporter
 			{
 				this.#renderDetails(filteredDetails, result.status);
 			}
+
+			this.#endsWithBlock = filteredDetails.some((detail) => detail.type === 'block');
 		}
 	}
 
@@ -249,11 +259,15 @@ export class TaskReporter
 			console.log(renderItem(item, this.#detailPrefix));
 		}
 
-		// Blocks
-		for (const block of blocks)
-		{
+		// Blocks, apart from each other
+		blocks.forEach((block, index) => {
+			if (index > 0)
+			{
+				console.log('');
+			}
+
 			console.log(renderBlock(block, this.#detailPrefix));
-		}
+		});
 
 		// Split errors by per-detail severity when available, fallback to group severity
 		const errorDetails = errors.filter((d) => (d.severity ?? groupSeverity) === 'error');

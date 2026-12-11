@@ -383,6 +383,23 @@ describe('TaskReporter error rendering', () => {
 		assert.notInclude(plain, 'Errors');
 	});
 
+	it('sets blocks apart from each other and from the next task', () => {
+		const reporter = new TaskReporter('test', 1);
+		reporter.startTask('Testing...');
+		reporter.completeTask({
+			title: 'Unit tests',
+			status: 'passed',
+			details: [
+				{ type: 'block', text: 'Warning' },
+				{ type: 'block', text: 'Coverage' },
+			],
+		});
+		reporter.startTask('Testing...');
+		reporter.completeTask({ title: 'E2E tests', status: 'passed' });
+
+		assert.include(plainOutput(), ' ✓ Unit tests\n   │ Warning\n\n   │ Coverage\n\n ✓ E2E tests\n');
+	});
+
 	it('should use yellow for warning codes and red for error codes in mixed output', () => {
 		const reporter = new TaskReporter('test', 1);
 		reporter.startTask('Linting...');
