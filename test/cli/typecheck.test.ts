@@ -73,6 +73,21 @@ describe('chef typecheck', () => {
 		assert.include(output, 'File not found');
 	});
 
+	it('should check the extension tests with --tests', async () => {
+		const { exitCode, output } = await runChef(['typecheck', 'ui.ts-tests-error', '--tests'], { cwd: tmpRepo });
+
+		assert.equal(exitCode, 1);
+		assert.include(output, 'TS2322');
+		assert.include(output, 'sum.unit.ts');
+	});
+
+	it('should leave the extension tests out without --tests', async () => {
+		const { exitCode, output } = await runChef(['typecheck', 'ui.ts-tests-error'], { cwd: tmpRepo });
+
+		assert.equal(exitCode, 0);
+		assert.notInclude(output, 'CF1001');
+	});
+
 	it('should report not found for non-existent extension', async () => {
 		const { output } = await runChef(['typecheck', 'ui.does-not-exist'], { cwd: tmpRepo });
 

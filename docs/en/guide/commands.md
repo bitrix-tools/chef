@@ -96,12 +96,14 @@ chef typecheck [extensions...] [options]
 | `-p, --path [path]` | Search for extensions starting from this directory |
 | `--file <patterns...>` | Check specific files (paths relative to extension root) |
 | `--exclude <patterns...>` | Exclude files from type checking (paths or glob patterns relative to extension root) |
+| `--tests` | Also check the TypeScript files of the extension tests (`test/`, `tests/`) |
 
 ```bash
 chef typecheck main.core                           # Check a specific extension
 chef typecheck ui.bbcode.*                         # Check a group of extensions
 chef typecheck main.core --file src/lib/dom.ts     # Check a specific file
 chef typecheck main.core --exclude 'src/legacy/**' # Exclude files from checking
+chef typecheck main.core --tests                   # Check the tests too
 chef typecheck                                     # Check all in current directory
 ```
 

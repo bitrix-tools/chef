@@ -234,3 +234,28 @@ Some errors are not reported, because Bitrix globals are only partially typed:
 - `Cannot find name` (TS2304) — a reference to an undeclared global name;
 - `Cannot use namespace 'BX' as a value` (TS2708) — `BX` is used as a value while some extension declared only types in it;
 - an unresolved side-effect import (TS2882), such as `import 'ui.forms'` — unless `noUncheckedSideEffectImports` is enabled in `tsconfig.json`.
+
+### Types in Tests
+
+By default only the extension code in `src/` is checked. With `--tests`, `chef typecheck` also checks the TypeScript files of the tests in `test/` and `tests/`, with the same `tsconfig.json` settings:
+
+```bash
+chef typecheck main.core --tests
+chef typecheck main.core --file test/unit/dom.test.ts # A test file is checked without --tests too
+```
+
+Tests are checked with the globals of the environment they run in:
+
+- unit tests (everything outside `e2e/`) — `describe`, `it` and the other Mocha functions, `assert` and `expect` from Chai, `sinon`;
+- e2e tests (`test/e2e/`) — the Node.js types.
+
+The types of these libraries come from the project's `node_modules`: `@types/mocha`, `@types/chai`, `@types/sinon` and `@types/node`. Without a package, the names it declares are `Cannot find name` errors.
+
+Tests can also check that code does *not* compile: `// @ts-expect-error` above a line that is expected to have a type error. If there is no error, chef reports `Unused '@ts-expect-error' directive` (TS2578):
+
+```ts
+// @ts-expect-error: id must be a number
+new User({ id: '1' });
+```
+
+`chef build` does not check tests.

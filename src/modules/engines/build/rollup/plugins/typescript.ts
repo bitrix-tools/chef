@@ -5,7 +5,7 @@ import { createFilter } from '@rollup/pluginutils';
 import { flattenDiagnosticMessage } from 'typescript/sync';
 
 import type { Plugin, TransformPluginContext } from 'rollup';
-import type { CompilerOptions, Diagnostic, RawCompilerOptions } from 'typescript/sync';
+import type { CompilerOptions, Diagnostic, Program, RawCompilerOptions } from 'typescript/sync';
 import type { BuildDiagnostic } from '../../build-types';
 
 import { CF } from '../../../../../diagnostics/diagnostic-codes';
@@ -28,6 +28,11 @@ export interface TypeCheckOptions
 	files?: string[];
 	exclude?: string[];
 	ignoreCodes?: number[];
+	/**
+	 * Also check the TypeScript files of the extension tests (`test/`, `tests/`). The build
+	 * leaves them out: tests are bundled separately and their types are only checked on request.
+	 */
+	includeTests?: boolean;
 }
 
 export interface TypeCheckResult
@@ -77,11 +82,12 @@ export async function checkTypes(options: TypeCheckOptions): Promise<TypeCheckRe
 	// known type with a single member — and every other BX.* use in untouched sources
 	// starts failing with TS2339. Each successful build would then break the next one.
 	const emittedDeclarations = collectEmittedDeclarationPaths(options.exclude);
+	const declarationFiles = collectDeclarationFiles(packageRoot).filter((filePath) => {
+		return !emittedDeclarations.has(normalizePath(filePath));
+	});
 	const rootNames = [
 		...collectSourceFiles(sourceDir, tsExtensions),
-		...collectDeclarationFiles(packageRoot).filter((filePath) => {
-			return !emittedDeclarations.has(normalizePath(filePath));
-		}),
+		...declarationFiles,
 	];
 	if (rootNames.length === 0)
 	{
@@ -127,22 +133,55 @@ export async function checkTypes(options: TypeCheckOptions): Promise<TypeCheckRe
 
 		// Only the extension's own files are asked for diagnostics. Dependencies written in Flow
 		// are parsed as `.js` and produce syntax errors that must not leak into the result.
-		for (const sourceFile of sourceFiles)
-		{
-			diagnostics.push(
-				...program.getSyntacticDiagnostics(sourceFile),
-				...program.getSemanticDiagnostics(sourceFile),
-			);
-		}
+		diagnostics.push(...collectDiagnostics(program, sourceFiles));
 	}
 	finally
 	{
 		program.dispose();
 	}
 
+	// A test file named in `files` is checked even without `includeTests`: nothing else would.
+	const filterFiles = options.files?.map((f) => normalizePath(path.resolve(f)));
+	const includeTests = options.includeTests || options.files?.some((fileName) => {
+		return isTestFile(packageRoot, path.resolve(fileName));
+	});
+
+	if (includeTests)
+	{
+		// Unit tests run in the browser and e2e tests in Node, each with globals of its own,
+		// so every kind gets a program of its own: Node types must not leak into browser code.
+		for (const testKind of collectTestFiles(packageRoot))
+		{
+			const testFiles = testKind.files.filter((fileName) => !isExcluded(fileName));
+			if (testFiles.length === 0)
+			{
+				continue;
+			}
+
+			// The globals are declared in a file that exists only for the compiler. It lies in the
+			// test directory, so the types it refers to resolve from the project's node_modules.
+			const { createFileSystemLayer } = await import('typescript/fs');
+			const snapshot = api.createSnapshot({
+				fileSystem: createFileSystemLayer([[testKind.globalsPath, testKind.globals]]),
+				createPrograms: [{
+					rootFiles: [testKind.globalsPath, ...testFiles, ...declarationFiles],
+					compilerOptions: { ...typeCheckCompilerOptions, ...testKind.compilerOptions },
+				}],
+			});
+
+			try
+			{
+				diagnostics.push(...collectDiagnostics(snapshot.operation.createdPrograms[0], testFiles));
+			}
+			finally
+			{
+				snapshot.dispose();
+			}
+		}
+	}
+
 	// TS2304: Cannot find name — expected for global variables from external Bitrix extensions (e.g. BX)
 	const ignoredCodes = new Set([2304, ...(options.ignoreCodes ?? [])]);
-	const filterFiles = options.files?.map((f) => normalizePath(path.resolve(f)));
 
 	const errors = diagnostics.filter((d) => {
 		if (d.category !== DiagnosticCategory.Error || ignoredCodes.has(d.code) || isUntypedBitrixGlobal(d))
@@ -373,6 +412,92 @@ function collectEmittedDeclarationPaths(exclude?: string[]): Set<string>
 }
 
 const declarationSkipDirs = new Set(['src', 'dist', 'node_modules', 'test']);
+
+const testDirectoryNames = ['test', 'tests'];
+
+/**
+ * What the unit test page provides: Mocha's describe/it, chai's assert and expect, and sinon
+ * (see mocha-wrapper.php). Imports of `mocha`, `chai` and `sinon` in tests resolve to the same
+ * globals at run time. Sinon's types declare the `sinon` global themselves.
+ */
+const unitTestGlobals = [
+	'/// <reference types="mocha" />',
+	'/// <reference types="sinon" />',
+	'import * as chai from \'chai\';',
+	'declare global {',
+	'\tvar assert: typeof chai.assert;',
+	'\tvar expect: typeof chai.expect;',
+	'}',
+].join('\n');
+
+/** E2E tests are run by Playwright in Node. */
+const endToEndTestGlobals = '/// <reference types="node" />\n';
+
+type TestFiles = {
+	files: string[];
+	globals: string;
+	globalsPath: string;
+	compilerOptions?: RawCompilerOptions;
+};
+
+/**
+ * The TypeScript files of the extension tests, split by where they run: `<test dir>/e2e/`
+ * holds e2e tests, the rest of the test directory holds unit tests and their helpers.
+ */
+function collectTestFiles(packageRoot: string): TestFiles[]
+{
+	const testKinds: TestFiles[] = [];
+
+	for (const directoryName of testDirectoryNames)
+	{
+		const testDir = path.join(packageRoot, directoryName);
+		if (!isDirectory(testDir))
+		{
+			continue;
+		}
+
+		const endToEndDir = path.join(testDir, 'e2e');
+		const files = collectSourceFiles(testDir, tsExtensions);
+		const isEndToEnd = (fileName: string) => fileName.startsWith(endToEndDir + path.sep);
+
+		testKinds.push(
+			{
+				files: files.filter((fileName) => !isEndToEnd(fileName)),
+				globals: unitTestGlobals,
+				globalsPath: path.join(testDir, '.chef-unit-test-globals.d.ts'),
+				// The page has `sinon` as a global, and the tests use it without an import.
+				compilerOptions: { allowUmdGlobalAccess: true },
+			},
+			{
+				files: files.filter((fileName) => isEndToEnd(fileName)),
+				globals: endToEndTestGlobals,
+				globalsPath: path.join(endToEndDir, '.chef-e2e-test-globals.d.ts'),
+			},
+		);
+	}
+
+	return testKinds;
+}
+
+function isTestFile(packageRoot: string, fileName: string): boolean
+{
+	const relativePath = path.relative(packageRoot, fileName);
+	return testDirectoryNames.some((directoryName) => relativePath.startsWith(directoryName + path.sep));
+}
+
+function collectDiagnostics(program: Program, fileNames: string[]): Diagnostic[]
+{
+	const diagnostics: Diagnostic[] = [];
+	for (const fileName of fileNames)
+	{
+		diagnostics.push(
+			...program.getSyntacticDiagnostics(fileName),
+			...program.getSemanticDiagnostics(fileName),
+		);
+	}
+
+	return diagnostics;
+}
 
 function collectDeclarationFiles(directory: string): string[]
 {

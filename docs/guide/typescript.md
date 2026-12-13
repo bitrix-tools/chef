@@ -234,3 +234,28 @@ chef typecheck                                 # Проверить всё в т
 - `Cannot find name` (TS2304) — обращение к необъявленному глобальному имени;
 - `Cannot use namespace 'BX' as a value` (TS2708) — `BX` используется как значение, а какое-то расширение объявило в нём только типы;
 - неразрешённый side-effect-импорт (TS2882), например `import 'ui.forms'` — если в `tsconfig.json` не включён `noUncheckedSideEffectImports`.
+
+### Типы в тестах
+
+По умолчанию проверяется только код расширения в `src/`. С флагом `--tests` `chef typecheck` проверяет и TypeScript-файлы тестов в `test/` и `tests/`, с теми же настройками `tsconfig.json`:
+
+```bash
+chef typecheck main.core --tests
+chef typecheck main.core --file test/unit/dom.test.ts # Файл теста проверяется и без --tests
+```
+
+Тесты проверяются с глобальными именами того окружения, в котором выполняются:
+
+- unit-тесты (всё, кроме `e2e/`) — `describe`, `it` и другие функции Mocha, `assert` и `expect` из Chai, `sinon`;
+- e2e-тесты (`test/e2e/`) — типы Node.js.
+
+Типы этих библиотек берутся из `node_modules` проекта: `@types/mocha`, `@types/chai`, `@types/sinon` и `@types/node`. Если пакета нет, имена из него будут ошибками `Cannot find name`.
+
+Ошибки в тестах проверяют и то, что код *не* компилируется: `// @ts-expect-error` над строкой, в которой ожидается ошибка типа. Если ошибки нет, chef сообщит `Unused '@ts-expect-error' directive` (TS2578):
+
+```ts
+// @ts-expect-error: id должен быть числом
+new User({ id: '1' });
+```
+
+`chef build` тесты не проверяет.

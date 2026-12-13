@@ -21,6 +21,8 @@ import type {
 export type TypecheckOptions = JsonInputOptions & TargetSelector & {
 	files?: string[],
 	exclude?: string[],
+	/** Also check the TypeScript files of the extension tests (`test/`, `tests/`). */
+	tests?: boolean,
 };
 
 export type TypecheckDetails = {
@@ -159,6 +161,7 @@ async function typecheckOne(
 			packageRoot,
 			compilerOptions,
 			files,
+			includeTests: options.tests,
 			exclude: [
 				extensionPackage.getOutputJsPath(),
 				extensionPackage.getOutputCssPath(),

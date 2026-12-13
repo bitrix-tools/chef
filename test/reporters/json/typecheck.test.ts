@@ -30,6 +30,20 @@ describe('chef.typecheck', () => {
 		assert.isString(ext.details.skipReason);
 	});
 
+	it('checks the extension tests with tests: true', async () => {
+		const r = await typecheck({ cwd: sourceRepo, extension: 'ui.ts-tests-error', tests: true });
+
+		assert.isFalse(r.success);
+		const files = r.extensions[0].errors.map((error) => error.file);
+		assert.isTrue(files.some((file) => file?.endsWith('tests/unit/sum.unit.ts')));
+	});
+
+	it('leaves the extension tests out by default', async () => {
+		const r = await typecheck({ cwd: sourceRepo, extension: 'ui.ts-tests-error' });
+
+		assert.isTrue(r.success);
+	});
+
 	it('returns fatal error for invalid cwd', async () => {
 		const r = await typecheck({ cwd: '/nope', extension: 'whatever' });
 

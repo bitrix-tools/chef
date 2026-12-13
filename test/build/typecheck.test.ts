@@ -154,4 +154,70 @@ describe('checkTypes', () => {
 
 		assert.isEmpty(result.errors);
 	});
+	describe('tests', () => {
+		const testErrors = (errors: Awaited<ReturnType<typeof checkTypes>>['errors'], root: string) => {
+			return errors.map((error) => `${path.relative(root, error.loc!.file)}:${error.loc!.line} ${error.message.slice(0, 6)}`);
+		};
+
+		it('should not check tests by default', async () => {
+			const extensionPath = path.join(fixturesPath, 'ts-tests-error');
+
+			const result = await checkTypes({ packageRoot: extensionPath });
+
+			assert.isEmpty(result.errors);
+		});
+
+		it('should give unit tests the globals of the test page and e2e tests the Node types', async () => {
+			const extensionPath = path.join(fixturesPath, 'ts-tests');
+
+			const result = await checkTypes({ packageRoot: extensionPath, includeTests: true });
+
+			assert.isEmpty(result.errors);
+		});
+
+		it('should report type errors and unused @ts-expect-error in tests', async () => {
+			const extensionPath = path.join(fixturesPath, 'ts-tests-error');
+
+			const result = await checkTypes({ packageRoot: extensionPath, includeTests: true });
+
+			assert.includeMembers(testErrors(result.errors, extensionPath), [
+				'tests/unit/sum.unit.ts:5 TS2322',
+				'tests/unit/sum.unit.ts:7 TS2578',
+			]);
+		});
+
+		it('should keep the Node types out of unit tests and the unit test globals out of e2e tests', async () => {
+			const extensionPath = path.join(fixturesPath, 'ts-tests-error');
+
+			const result = await checkTypes({ packageRoot: extensionPath, includeTests: true });
+
+			assert.includeMembers(testErrors(result.errors, extensionPath), [
+				'tests/unit/sum.unit.ts:10 TS2591',
+				'tests/e2e/page.spec.ts:1 TS2593',
+			]);
+		});
+
+		it('should check a test file named in files without includeTests', async () => {
+			const extensionPath = path.join(fixturesPath, 'ts-tests-error');
+
+			const result = await checkTypes({
+				packageRoot: extensionPath,
+				files: [path.join(extensionPath, 'tests/e2e/page.spec.ts')],
+			});
+
+			assert.deepEqual(testErrors(result.errors, extensionPath), ['tests/e2e/page.spec.ts:1 TS2593']);
+		});
+
+		it('should exclude test files', async () => {
+			const extensionPath = path.join(fixturesPath, 'ts-tests-error');
+
+			const result = await checkTypes({
+				packageRoot: extensionPath,
+				includeTests: true,
+				exclude: [path.join(extensionPath, 'tests/unit/**')],
+			});
+
+			assert.deepEqual(testErrors(result.errors, extensionPath), ['tests/e2e/page.spec.ts:1 TS2593']);
+		});
+	});
 });
