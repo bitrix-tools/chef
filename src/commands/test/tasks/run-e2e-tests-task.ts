@@ -33,7 +33,8 @@ export function createE2eTestsTask(target: E2eTarget, args: Record<string, any>)
 			return hasChromium ? result : appendNoChromiumWarning(result);
 		}
 
-		return appendCoverage(result, await target.reportCoverage(scripts));
+		// Unit tests ran under coverage too: the thresholds are checked against the total.
+		return appendCoverage(result, await target.reportCoverage(scripts, { checksThresholds: !args.combinesCoverage }));
 	};
 
 	return {

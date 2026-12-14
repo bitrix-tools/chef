@@ -6,6 +6,12 @@ import { PlaywrightUnitStrategy } from '../engines/test/unit/playwright/playwrig
 import { PackageBuilder } from './package-builder';
 import { createCoverageReport, isOwnSource } from '../engines/test/coverage/create-coverage-report';
 import { resolveScriptCoverage } from '../engines/test/coverage/resolve-script-coverage';
+import {
+	COVERAGE_KINDS,
+	findChangedSources,
+	loadCoverage,
+	saveCoverage,
+} from '../engines/test/coverage/saved-coverage';
 import { Environment } from '../../environment/environment';
 import { normalizePath } from '../../utils/path/normalize';
 
@@ -13,6 +19,13 @@ import type { BasePackage } from '../packages/base-package';
 import type { TestResult, BundleCoverage, ScriptCoverage } from '../engines/test/test-types';
 import type { CoverageRoot } from '../engines/test/coverage/resolve-script-coverage';
 import type { CoverageReport } from '../engines/test/coverage/create-coverage-report';
+import type { CoverageKind, SavedCoverage } from '../engines/test/coverage/saved-coverage';
+
+export type ReportCoverageOptions = {
+	// False when the thresholds of bundle.config are checked against another report, the
+	// total of unit and e2e coverage: the report then has no thresholds. True by default.
+	checksThresholds?: boolean;
+};
 
 export class PackageTestRunner
 {
@@ -53,16 +66,16 @@ export class PackageTestRunner
 	 * Report on the coverage a unit test run collected: a summary for the console and
 	 * report files (lcov, cobertura, html) next to the unit tests.
 	 */
-	async reportUnitTestCoverage(coverage: BundleCoverage): Promise<CoverageReport>
+	async reportUnitTestCoverage(coverage: BundleCoverage, options: ReportCoverageOptions = {}): Promise<CoverageReport>
 	{
-		return this.#reportCoverage([coverage], [], this.#package.getUnitTestsDirectoryPath());
+		return this.#reportRunCoverage('unit', [coverage], [], options);
 	}
 
 	/**
 	 * Report on the coverage an e2e run collected: the extension's bundle as the pages
 	 * loaded it, traced back to the source by the bundle's source map.
 	 */
-	async reportEndToEndTestCoverage(scripts: ScriptCoverage[]): Promise<CoverageReport>
+	async reportEndToEndTestCoverage(scripts: ScriptCoverage[], options: ReportCoverageOptions = {}): Promise<CoverageReport>
 	{
 		const { bundles, warnings } = resolveScriptCoverage(scripts, [this.#coverageRoot()]);
 		if (bundles.length === 0 && warnings.length === 0)
@@ -70,7 +83,63 @@ export class PackageTestRunner
 			warnings.push('No page of the tests in Chromium loaded the bundle of the extension');
 		}
 
-		return this.#reportCoverage(bundles, warnings, this.#package.getEndToEndTestsDirectoryPath());
+		return this.#reportRunCoverage('e2e', bundles, warnings, options);
+	}
+
+	/**
+	 * The coverage the last runs with --coverage saved, unit first: the kinds that have none
+	 * are left out.
+	 */
+	loadSavedCoverage(): SavedCoverage[]
+	{
+		return COVERAGE_KINDS
+			.map((kind) => loadCoverage(this.#coverageDataDirectory(), kind))
+			.filter(Boolean);
+	}
+
+	/**
+	 * Report on the coverage a past run saved, as the run reported it, with a warning when
+	 * the source changed after it.
+	 */
+	async reportSavedCoverage(coverage: SavedCoverage, options: ReportCoverageOptions = {}): Promise<CoverageReport>
+	{
+		const changedSources = this.describeChangedSources(coverage);
+		const warnings = changedSources ? [...coverage.warnings, changedSources] : coverage.warnings;
+
+		return this.#createReport(coverage.entries, warnings, this.#reportDirectory(coverage.kind), options);
+	}
+
+	/**
+	 * A warning that the source changed after the coverage was measured, so its lines may
+	 * not match; null when it did not.
+	 */
+	describeChangedSources(coverage: SavedCoverage): string | null
+	{
+		const changed = findChangedSources(coverage, this.#package.getPath(), this.#package.getSourceFiles());
+		if (changed.length === 0)
+		{
+			return null;
+		}
+
+		const shown = changed.slice(0, 3).join(', ');
+		const more = changed.length > 3 ? ` +${changed.length - 3}` : '';
+		const command = `chef test ${coverage.kind} ${this.#package.getName()} --coverage`;
+
+		return `Source changed after the coverage was measured (${shown}${more}): lines may not match, run ${command}`;
+	}
+
+	/**
+	 * The total of unit and e2e coverage: a line either kind of tests ran counts as
+	 * covered. Checked against the thresholds of bundle.config; report files go to
+	 * `<tests>/test-results/coverage/`.
+	 */
+	async reportCombinedCoverage(coverages: SavedCoverage[]): Promise<CoverageReport>
+	{
+		return this.#createReport(
+			coverages.flatMap((coverage) => coverage.entries),
+			[],
+			path.join(this.#testsRootDirectory(), 'test-results', 'coverage'),
+		);
 	}
 
 	// Where the extension's bundle is served from, for e2e coverage.
@@ -83,16 +152,68 @@ export class PackageTestRunner
 		};
 	}
 
-	async #reportCoverage(bundles: BundleCoverage[], warnings: string[], testsDirectory: string): Promise<CoverageReport>
+	// The directory with the unit and e2e tests: `test/` or `tests/` of the extension.
+	#testsRootDirectory(): string
+	{
+		const directory = ['test', 'tests']
+			.map((name) => path.join(this.#package.getPath(), name))
+			.find((candidate) => fs.existsSync(candidate));
+
+		return directory ?? path.join(this.#package.getPath(), 'test');
+	}
+
+	// Out of the reach of Playwright, which empties the test-results of e2e tests on each
+	// run, and of the reports, whose directories are emptied on each report.
+	#coverageDataDirectory(): string
+	{
+		return path.join(this.#testsRootDirectory(), 'test-results', 'coverage-data');
+	}
+
+	#reportDirectory(kind: CoverageKind): string
+	{
+		const testsDirectory = kind === 'unit'
+			? this.#package.getUnitTestsDirectoryPath()
+			: this.#package.getEndToEndTestsDirectoryPath();
+
+		return path.join(testsDirectory, 'test-results', 'coverage');
+	}
+
+	async #reportRunCoverage(
+		kind: CoverageKind,
+		bundles: BundleCoverage[],
+		warnings: string[],
+		options: ReportCoverageOptions,
+	): Promise<CoverageReport>
 	{
 		const untested = await this.#buildUntestedSources(bundles);
+		const entries = untested ? [...bundles, untested] : bundles;
 
+		const reportWarnings = [...warnings];
+		try
+		{
+			saveCoverage(this.#coverageDataDirectory(), { kind, measuredAt: Date.now(), entries, warnings });
+		}
+		catch (error)
+		{
+			reportWarnings.push(`The coverage could not be saved for a later report: ${error.message}`);
+		}
+
+		return this.#createReport(entries, reportWarnings, this.#reportDirectory(kind), options);
+	}
+
+	async #createReport(
+		entries: BundleCoverage[],
+		warnings: string[],
+		outputDirectory: string,
+		options: ReportCoverageOptions = {},
+	): Promise<CoverageReport>
+	{
 		return createCoverageReport({
 			title: this.#package.getName(),
 			packageRoot: this.#package.getPath(),
-			entries: untested ? [...bundles, untested] : bundles,
-			outputDirectory: path.join(testsDirectory, 'test-results', 'coverage'),
-			thresholds: this.#package.getBundleConfig().get('tests')?.coverage,
+			entries,
+			outputDirectory,
+			thresholds: options.checksThresholds === false ? {} : this.#package.getBundleConfig().get('tests')?.coverage,
 			warnings,
 		});
 	}

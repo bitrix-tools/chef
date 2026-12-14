@@ -299,9 +299,9 @@ describe('PackageTestRunner', () => {
 
 		// The built bundle of the extension in dist/, with its source map next to it, as the
 		// stand serves it to the pages of e2e tests.
-		async function writeExtensionBundle(): Promise<string>
+		async function writeExtensionBundle(entry = path.join(packageRoot, 'tests', 'unit', 'math.test.js')): Promise<string>
 		{
-			const { code, map } = await buildBundle(packageRoot, [path.join(packageRoot, 'tests', 'unit', 'math.test.js')]);
+			const { code, map } = await buildBundle(packageRoot, [entry]);
 			const distDirectory = path.join(packageRoot, 'dist');
 			const bundleCode = `${code}\n//# sourceMappingURL=calc.bundle.js.map`;
 			writeFile(path.join(distDirectory, 'calc.bundle.js'), bundleCode);
@@ -334,6 +334,120 @@ describe('PackageTestRunner', () => {
 			assert.lengthOf(report.warnings, 1);
 			assert.include(report.warnings[0], 'No page');
 			assert.equal(report.files.find((file) => file.file === 'src/math.js').summary.lines.covered, 0);
+		});
+
+		// An e2e run whose pages call subtract only, where the unit test calls add.
+		async function collectEndToEndCoverage(): Promise<Array<{ url: string; source: string; functions: unknown[] }>>
+		{
+			const entry = path.join(packageRoot, 'tests', 'e2e', 'page.js');
+			writeFile(entry, `import { subtract } from '../../src/math';\nglobalThis.coverageTestResult = subtract(3, 2);\n`);
+			const source = await writeExtensionBundle(entry);
+			const url = `http://stand.test/bitrix/js/ui/calc/dist/calc.bundle.js?${Date.now()}`;
+
+			return [{ url, source, functions: await runWithCoverage(source, url) }];
+		}
+
+		it('saves the coverage of a run for a report without running the tests', async () => {
+			const runner = new PackageTestRunner(createCoveragePackage());
+			assert.deepEqual(runner.loadSavedCoverage(), []);
+
+			const startedAt = Date.now();
+			const coverage = await collectCoverage(packageRoot, [path.join(packageRoot, 'tests', 'unit', 'math.test.js')]);
+			await runner.reportUnitTestCoverage(coverage);
+
+			assert.isTrue(fs.existsSync(path.join(packageRoot, 'tests', 'test-results', 'coverage-data', 'unit.json')));
+			const [saved, ...rest] = runner.loadSavedCoverage();
+			assert.isEmpty(rest);
+			assert.equal(saved.kind, 'unit');
+			assert.isAtLeast(saved.measuredAt, startedAt);
+			// The bundle of the tests, and the never-run bundle of the file no test imports.
+			assert.lengthOf(saved.entries, 2);
+
+			const report = await runner.reportSavedCoverage(saved);
+			assert.deepEqual(report.files.map((file) => file.file), ['src/math.js', 'src/untested.js']);
+			assert.equal(report.files[0].uncoveredLines, '6-9');
+			assert.isEmpty(report.warnings);
+		});
+
+		it('adds up unit and e2e coverage: a line either kind ran counts as covered', async () => {
+			const runner = new PackageTestRunner(createCoveragePackage());
+			const coverage = await collectCoverage(packageRoot, [path.join(packageRoot, 'tests', 'unit', 'math.test.js')]);
+			const unitReport = await runner.reportUnitTestCoverage(coverage);
+			const e2eReport = await runner.reportEndToEndTestCoverage(await collectEndToEndCoverage());
+
+			assert.equal(unitReport.files[0].summary.functions.covered, 1);
+			assert.equal(e2eReport.files[0].summary.functions.covered, 1);
+
+			const saved = runner.loadSavedCoverage();
+			assert.deepEqual(saved.map((item) => item.kind), ['unit', 'e2e']);
+
+			const combined = await runner.reportCombinedCoverage(saved);
+			const math = combined.files.find((file) => file.file === 'src/math.js');
+			assert.deepEqual(math.summary.functions, { covered: 2, total: 2, pct: 100 });
+			assert.equal(math.uncoveredLines, '');
+			assert.equal(combined.files.find((file) => file.file === 'src/untested.js').summary.lines.covered, 0);
+
+			assert.equal(combined.outputDirectory, path.join(packageRoot, 'tests', 'test-results', 'coverage'));
+			for (const file of ['lcov.info', 'cobertura-coverage.xml', 'index.html'])
+			{
+				assert.isTrue(fs.existsSync(path.join(combined.outputDirectory, file)), file);
+			}
+
+			// The report of each kind stays where it was.
+			assert.isTrue(fs.existsSync(path.join(unitReport.outputDirectory, 'index.html')));
+		});
+
+		it('checks the thresholds against the total when told to leave them out of a kind', async () => {
+			const runner = new PackageTestRunner(createCoveragePackage({ functions: 60 }));
+			const coverage = await collectCoverage(packageRoot, [path.join(packageRoot, 'tests', 'unit', 'math.test.js')]);
+			const unitReport = await runner.reportUnitTestCoverage(coverage, { checksThresholds: false });
+			await runner.reportEndToEndTestCoverage(await collectEndToEndCoverage(), { checksThresholds: false });
+
+			assert.deepEqual(unitReport.thresholds, {});
+			assert.isEmpty(unitReport.shortfalls);
+
+			// add and subtract of math.js ran, divide of untested.js did not: 2 of 3.
+			const combined = await runner.reportCombinedCoverage(runner.loadSavedCoverage());
+			assert.deepEqual(combined.thresholds, { functions: 60 });
+			assert.isEmpty(combined.shortfalls);
+
+			const strict = await new PackageTestRunner(createCoveragePackage({ functions: 70 }))
+				.reportCombinedCoverage(runner.loadSavedCoverage());
+			assert.deepEqual(strict.shortfalls.map((shortfall) => shortfall.metric), ['functions']);
+		});
+
+		it('warns when the source changed after the coverage was measured', async () => {
+			const runner = new PackageTestRunner(createCoveragePackage());
+			const coverage = await collectCoverage(packageRoot, [path.join(packageRoot, 'tests', 'unit', 'math.test.js')]);
+			await runner.reportUnitTestCoverage(coverage);
+			const [saved] = runner.loadSavedCoverage();
+
+			const later = new Date(saved.measuredAt + 60_000);
+			fs.utimesSync(path.join(packageRoot, 'src', 'math.js'), later, later);
+
+			const report = await runner.reportSavedCoverage(saved);
+			assert.lengthOf(report.warnings, 1);
+			assert.include(report.warnings[0], 'src/math.js');
+			assert.include(report.warnings[0], 'chef test unit ui.calc --coverage');
+			assert.notInclude(report.warnings[0], 'untested.js');
+		});
+
+		it('warns when a source file the coverage counted is gone', async () => {
+			const runner = new PackageTestRunner(createCoveragePackage());
+			const coverage = await collectCoverage(packageRoot, [path.join(packageRoot, 'tests', 'unit', 'math.test.js')]);
+			await runner.reportUnitTestCoverage(coverage);
+			const [saved] = runner.loadSavedCoverage();
+
+			fs.rmSync(path.join(packageRoot, 'src', 'untested.js'));
+
+			assert.include(runner.describeChangedSources(saved), 'src/untested.js');
+		});
+
+		it('ignores saved coverage it cannot read', () => {
+			writeFile(path.join(packageRoot, 'tests', 'test-results', 'coverage-data', 'unit.json'), '{ not json');
+			writeFile(path.join(packageRoot, 'tests', 'test-results', 'coverage-data', 'e2e.json'), '{"version":0}');
+
+			assert.deepEqual(new PackageTestRunner(createCoveragePackage()).loadSavedCoverage(), []);
 		});
 	});
 });

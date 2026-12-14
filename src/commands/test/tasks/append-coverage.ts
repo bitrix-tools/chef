@@ -35,3 +35,18 @@ export function appendNoChromiumWarning(result: TaskResult): TaskResult
 		details: [...(result.details ?? []), { type: 'block', text, color: 'yellow' }],
 	};
 }
+
+/**
+ * A task of its own for a coverage report, as the total of unit and e2e coverage: fails
+ * when the coverage is below a threshold.
+ */
+export function createCoverageResult(title: string, report: CoverageReport): TaskResult
+{
+	const isBelowThreshold = report.shortfalls.length > 0;
+
+	return {
+		title: isBelowThreshold ? `${title} (below threshold)` : title,
+		status: isBelowThreshold ? 'failed' : 'passed',
+		details: [{ type: 'block', text: formatCoverageReport(report) }],
+	};
+}

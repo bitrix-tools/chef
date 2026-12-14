@@ -21,6 +21,7 @@ import type {
 	CoverageShortfall,
 } from '../../modules/engines/test/coverage/create-coverage-report';
 import type { CoverageRoot } from '../../modules/engines/test/coverage/resolve-script-coverage';
+import type { ReportCoverageOptions } from '../../modules/services/package-test-runner';
 
 const BUNDLE_CONFIG_FILES = ['bundle.config.js', 'bundle.config.ts'];
 
@@ -42,7 +43,7 @@ export type E2eTarget = {
 	// URL path prefixes of the scripts whose coverage counts (--coverage).
 	coveragePaths: () => string[];
 	// Report on the coverage of a run: the scripts the pages loaded.
-	reportCoverage: (scripts: ScriptCoverage[]) => Promise<CoverageReport>;
+	reportCoverage: (scripts: ScriptCoverage[], options?: ReportCoverageOptions) => Promise<CoverageReport>;
 };
 
 export function extensionTarget(extensionPackage: BasePackage): E2eTarget
@@ -55,7 +56,7 @@ export function extensionTarget(extensionPackage: BasePackage): E2eTarget
 		testsDirectory,
 		listTests: () => extensionPackage.getEndToEndTests(),
 		coveragePaths: () => [extensionPackage.getPublicPath()],
-		reportCoverage: (scripts) => extensionPackage.reportEndToEndTestCoverage(scripts),
+		reportCoverage: (scripts, options) => extensionPackage.reportEndToEndTestCoverage(scripts, options),
 	};
 }
 

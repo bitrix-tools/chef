@@ -12,6 +12,8 @@ import { TaskRunner } from '../../modules/task/task-runner';
 import { runUnitTestsTask } from './tasks/run-unit-tests-task';
 import { runEndToEndTestsTask } from './tasks/run-e2e-tests-task';
 import { runModuleTestsTask } from './tasks/run-module-tests-task';
+import { combinesCoverage, createCombinedCoverageTask, getCombinedCoverageTitle } from './tasks/combined-coverage-task';
+import { createSavedCoverageTasks, formatMissingCoverage } from './tasks/saved-coverage-tasks';
 import { detectCurrentModule, getModuleTestsDirectory } from './module-tests-dir';
 import { extensionTarget, moduleTarget, runE2eForTarget } from './e2e-target';
 import { TeamcityReporter } from '../../modules/engines/test/teamcity-reporter';
@@ -36,6 +38,7 @@ function parseConsoleOption(value: string): string
 }
 import { test as testJson, testModules as testModulesJson, type TestOptions } from '../../reporters/json/test';
 import { emitJson } from '../../reporters/json/emit';
+import { testCoverage as testCoverageJson } from '../../reporters/json/test-coverage';
 import { createReporterOption } from '../../shared/options/reporter-option';
 
 import type { BasePackage } from '../../modules/packages/base-package';
@@ -105,6 +108,9 @@ function runTestsTeamcity({ extensions, args, type }: RunTestsOptions): void
 			}
 
 			await queue.add(async () => {
+				const startedAt = Date.now();
+				const combined = await combinesCoverage(extension, args, type);
+
 				if (type !== 'e2e')
 				{
 					const browsers: BrowserType[] = await (async () => {
@@ -149,7 +155,8 @@ function runTestsTeamcity({ extensions, args, type }: RunTestsOptions): void
 
 					await Promise.all(browserPromises);
 
-					if (coverage && printTeamcityCoverage(await extension.reportUnitTestCoverage(coverage)))
+					const unitCoverageOptions = { checksThresholds: !combined };
+					if (coverage && printTeamcityCoverage(await extension.reportUnitTestCoverage(coverage, unitCoverageOptions)))
 					{
 						hasErrors = true;
 					}
@@ -168,9 +175,27 @@ function runTestsTeamcity({ extensions, args, type }: RunTestsOptions): void
 						hasErrors = true;
 					}
 
-					if (result.scriptCoverage && printTeamcityCoverage(await target.reportCoverage(result.scriptCoverage)))
+					const scripts = result.scriptCoverage;
+					if (scripts && printTeamcityCoverage(await target.reportCoverage(scripts, { checksThresholds: !combined })))
 					{
 						hasErrors = true;
+					}
+				}
+
+				if (combined)
+				{
+					const coverages = (await extension.loadSavedTestCoverage())
+						.filter((coverage) => coverage.measuredAt >= startedAt);
+					if (coverages.length > 0)
+					{
+						const report = await extension.reportCombinedTestCoverage(coverages);
+						console.log('');
+						console.log(getCombinedCoverageTitle(coverages));
+						console.log(formatCoverageReport(report));
+						if (report.shortfalls.length > 0)
+						{
+							hasErrors = true;
+						}
 					}
 				}
 			});
@@ -206,11 +231,15 @@ function printTeamcityCoverage(report: CoverageReport): boolean
 	return report.shortfalls.length > 0;
 }
 
-function createTestTasks(extension: BasePackage, args: Record<string, any>, type?: 'unit' | 'e2e'): Task[]
+async function createTestTasks(extension: BasePackage, args: Record<string, any>, type?: 'unit' | 'e2e'): Promise<Task[]>
 {
+	const startedAt = Date.now();
+	const taskArgs = { ...args, combinesCoverage: await combinesCoverage(extension, args, type) };
+
 	return [
-		...(type !== 'e2e' ? [runUnitTestsTask(extension, args)] : []),
-		...(type !== 'unit' ? [runEndToEndTestsTask(extension, args)] : []),
+		...(type !== 'e2e' ? [runUnitTestsTask(extension, taskArgs)] : []),
+		...(type !== 'unit' ? [runEndToEndTestsTask(extension, taskArgs)] : []),
+		...(taskArgs.combinesCoverage ? [createCombinedCoverageTask(extension, startedAt)] : []),
 	];
 }
 
@@ -399,12 +428,10 @@ function runTests({ extensions, args, type }: RunTestsOptions): void
 				return;
 			}
 
-			const tasks = createTestTasks(extension, args, type);
-
 			await queue.add(async () => {
 				const result = await TaskRunner.run({
 					title: extension.getName(),
-					tasks,
+					tasks: await createTestTasks(extension, args, type),
 					showSummary: false,
 					suppressErrorDetails: true,
 				});
@@ -435,7 +462,7 @@ function runTests({ extensions, args, type }: RunTestsOptions): void
 					const rerun = async () => {
 						running = true;
 						PlaywrightUnitStrategy.clearBundleCache();
-						const freshTasks = createTestTasks(extension, args, type);
+						const freshTasks = await createTestTasks(extension, args, type);
 						await TaskRunner.run({
 							title: name,
 							tasks: freshTasks,
@@ -922,7 +949,95 @@ commonOptions(moduleCommand)
 		runModuleTests(rawArgs, { ...args, runnerArgs: takeRunnerArgs() });
 	});
 
+/**
+ * A report from the coverage the last runs with --coverage saved, without running the
+ * tests: the table of each kind saved, the total of unit and e2e, the thresholds and the
+ * report files, as after the runs.
+ */
+async function reportCoverage(extensions: string[], args: Record<string, any>): Promise<void>
+{
+	if (args.reporter === 'json')
+	{
+		const result = await testCoverageJson({
+			extension: extensions.length > 0 ? extensions : undefined,
+			path: extensions.length > 0 ? undefined : args.path,
+		});
+		await emitJson(result);
+		process.exit(result.success ? 0 : 1);
+	}
+
+	const queue = new SequentialQueue();
+	const results: TaskGroupResult[] = [];
+	const startTime = Date.now();
+	let hasNotFound = false;
+
+	createExtensionsStream(extensions, args)
+		.on('not-found', ({ message }: { message: string }) => {
+			hasNotFound = true;
+			console.log('');
+			console.log(message);
+		})
+		.on('data', ({ extension, explicit }: { extension: BasePackage; explicit: boolean }) => {
+			// Queued at once: the end of the stream waits for the queue only.
+			void queue.add(async () => {
+				const coverages = await extension.loadSavedTestCoverage();
+				if (coverages.length === 0 && !explicit)
+				{
+					return;
+				}
+
+				results.push(await TaskRunner.run({
+					title: extension.getName(),
+					tasks: createSavedCoverageTasks(extension, coverages),
+					showSummary: false,
+				}));
+			});
+		})
+		.on('done', async () => {
+			await queue.onIdle();
+
+			if (results.length === 0 && !hasNotFound)
+			{
+				console.log('');
+				console.log(chalk.yellow(formatMissingCoverage()));
+				process.exit(1);
+			}
+
+			printSummary(results, startTime);
+			process.exit(hasNotFound || results.some((result) => result.failed > 0) ? 1 : 0);
+		})
+		.on('error', (err: Error) => {
+			console.log(formatInternalError({ code: CF.PACKAGE_READ_ERROR, message: err.message, stack: err.stack }));
+			process.exit(1);
+		});
+}
+
+const coverageCommand = new Command('coverage')
+	.description('Report the coverage saved by the last test runs with --coverage, without running the tests')
+	.argument('[extensions...]', 'Extensions to report on (e.g. main.core ui.buttons)')
+	.option('-p, --path [path]', 'Search for extensions with saved coverage starting from this directory', preparePath, process.cwd())
+	.addOption(createReporterOption(['default', 'json']))
+	.action(async (extensions: string[], _opts, command: Command): Promise<void> => {
+		const args = command.optsWithGlobals();
+		const runnerArgs = takeRunnerArgs();
+		if (runnerArgs.length > 0)
+		{
+			const message = `Unknown option for the coverage report: ${runnerArgs.join(' ')}`;
+			if (args.reporter === 'json')
+			{
+				await denyJsonOption(message);
+			}
+
+			console.log('');
+			console.log(chalk.yellow(message));
+			process.exit(1);
+		}
+
+		await reportCoverage(extensions, args);
+	});
+
 testCommand
 	.addCommand(unitCommand)
 	.addCommand(e2eCommand)
-	.addCommand(moduleCommand);
+	.addCommand(moduleCommand)
+	.addCommand(coverageCommand);

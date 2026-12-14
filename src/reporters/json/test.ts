@@ -13,6 +13,7 @@ import { resolveTargets, type TargetSelector } from './resolve-targets';
 import { extensionTarget, moduleTarget, runE2eForTarget, type E2eTarget } from '../../commands/test/e2e-target';
 import { detectCurrentModule, getModuleTests } from '../../commands/test/module-tests-dir';
 import { formatShortfall } from '../../modules/engines/test/coverage/format-coverage-report';
+import { combinesCoverage } from '../../commands/test/tasks/combined-coverage-task';
 
 import type {
 	TestResult as EngineTestResult,
@@ -33,6 +34,7 @@ import type {
 	JsonOperationResult, JsonNotFoundEntry,
 } from './types';
 import type { CoverageReport } from '../../modules/engines/test/coverage/create-coverage-report';
+import type { ReportCoverageOptions } from '../../modules/services/package-test-runner';
 
 export type TestKind = 'unit' | 'e2e' | 'all';
 
@@ -121,6 +123,9 @@ export type TestKindDetails = {
 export type TestDetails = {
 	unit: TestKindDetails,
 	e2e: TestKindDetails,
+	// Run with --coverage of an extension with unit and e2e tests: the total of both kinds,
+	// checked against the thresholds instead of each kind.
+	coverage?: CoverageReport,
 };
 
 export type TestExtensionResult = JsonExtensionResult<TestDetails>;
@@ -289,6 +294,12 @@ async function testOne(
 	{
 		let unit: TestKindDetails;
 		let e2e: TestKindDetails;
+		const combined = await combinesCoverage(
+			extensionPackage,
+			{ coverage: options.coverage, list: options.listOnly, debug: options.debug },
+			kind === 'all' ? undefined : kind,
+		);
+		const coverageOptions = { checksThresholds: !combined };
 
 		if (kind === 'e2e')
 		{
@@ -296,7 +307,7 @@ async function testOne(
 		}
 		else
 		{
-			unit = await runUnit(extensionPackage, options);
+			unit = await runUnit(extensionPackage, options, coverageOptions);
 		}
 
 		if (kind === 'unit')
@@ -305,12 +316,24 @@ async function testOne(
 		}
 		else
 		{
-			e2e = await runE2E(extensionTarget(extensionPackage), options);
+			e2e = await runE2E(extensionTarget(extensionPackage), options, coverageOptions);
+		}
+
+		const details: TestDetails = { unit, e2e };
+		if (combined)
+		{
+			const coverages = (await extensionPackage.loadSavedTestCoverage())
+				.filter((coverage) => coverage.measuredAt >= taskStart);
+			if (coverages.length > 0)
+			{
+				details.coverage = await extensionPackage.reportCombinedTestCoverage(coverages);
+			}
 		}
 
 		const errors: JsonErrorPayload[] = [
 			...collectFailures(unit),
 			...collectFailures(e2e),
+			...collectShortfalls(details.coverage),
 		];
 
 		return {
@@ -320,7 +343,7 @@ async function testOne(
 			// test reported a failure — otherwise a fully broken run serializes as success.
 			success: unit.failed + e2e.failed === 0 && errors.length === 0,
 			durationMs: Date.now() - taskStart,
-			details: { unit, e2e },
+			details,
 			errors,
 			warnings: [],
 		};
@@ -342,7 +365,11 @@ async function testOne(
 	}
 }
 
-async function runUnit(extensionPackage: BasePackage, options: TestOptions): Promise<TestKindDetails>
+async function runUnit(
+	extensionPackage: BasePackage,
+	options: TestOptions,
+	coverageOptions?: ReportCoverageOptions,
+): Promise<TestKindDetails>
 {
 	const hasUnit = await extensionPackage.hasUnitTests();
 	if (!hasUnit)
@@ -382,7 +409,7 @@ async function runUnit(extensionPackage: BasePackage, options: TestOptions): Pro
 	const details = merger.finish(durationMs, allLogs);
 	if (coverage)
 	{
-		details.coverage = await extensionPackage.reportUnitTestCoverage(coverage);
+		details.coverage = await extensionPackage.reportUnitTestCoverage(coverage, coverageOptions);
 	}
 
 	return details;
@@ -418,7 +445,11 @@ export async function resolveUnitBrowsers(extensionPackage: BasePackage, options
 	return getBrowsersFromConfig(config);
 }
 
-async function runE2E(target: E2eTarget, options: TestOptions): Promise<TestKindDetails>
+async function runE2E(
+	target: E2eTarget,
+	options: TestOptions,
+	coverageOptions?: ReportCoverageOptions,
+): Promise<TestKindDetails>
 {
 	const hasE2e = (await target.listTests()).length > 0;
 	if (!hasE2e)
@@ -444,7 +475,7 @@ async function runE2E(target: E2eTarget, options: TestOptions): Promise<TestKind
 	const details = merger.finish(durationMs, [...result.consoleLogs]);
 	if (result.scriptCoverage)
 	{
-		details.coverage = await target.reportCoverage(result.scriptCoverage);
+		details.coverage = await target.reportCoverage(result.scriptCoverage, coverageOptions);
 	}
 
 	return details;
@@ -724,12 +755,17 @@ export function collectFailures(kind: TestKindDetails): JsonErrorPayload[]
 		}
 	}
 
-	for (const shortfall of kind.coverage?.shortfalls ?? [])
-	{
-		failures.push({ code: CF.COVERAGE_BELOW_THRESHOLD, message: formatShortfall(shortfall) });
-	}
+	failures.push(...collectShortfalls(kind.coverage));
 
 	return failures;
+}
+
+export function collectShortfalls(coverage: CoverageReport | undefined): JsonErrorPayload[]
+{
+	return (coverage?.shortfalls ?? []).map((shortfall) => ({
+		code: CF.COVERAGE_BELOW_THRESHOLD,
+		message: formatShortfall(shortfall),
+	}));
 }
 
 function emptyKind(skipReason?: string): TestKindDetails

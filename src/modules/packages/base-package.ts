@@ -18,6 +18,8 @@ import type { BuildOptions, BuildResult } from '../engines/build/build-types';
 import type { DependencyNode } from './types/dependency-node';
 import type { BundleCoverage, ScriptCoverage } from '../engines/test/test-types';
 import type { CoverageReport } from '../engines/test/coverage/create-coverage-report';
+import type { SavedCoverage } from '../engines/test/coverage/saved-coverage';
+import type { ReportCoverageOptions } from '../services/package-test-runner';
 import type { ResolvedTargets } from './resolve-targets';
 
 type BasePackageOptions = {
@@ -494,16 +496,40 @@ export abstract class BasePackage
 		return new PackageTestRunner(this).runUnitTests(args);
 	}
 
-	async reportUnitTestCoverage(coverage: BundleCoverage): Promise<CoverageReport>
+	async reportUnitTestCoverage(coverage: BundleCoverage, options?: ReportCoverageOptions): Promise<CoverageReport>
 	{
 		const { PackageTestRunner } = await import('../services/package-test-runner');
-		return new PackageTestRunner(this).reportUnitTestCoverage(coverage);
+		return new PackageTestRunner(this).reportUnitTestCoverage(coverage, options);
 	}
 
-	async reportEndToEndTestCoverage(scripts: ScriptCoverage[]): Promise<CoverageReport>
+	async reportEndToEndTestCoverage(scripts: ScriptCoverage[], options?: ReportCoverageOptions): Promise<CoverageReport>
 	{
 		const { PackageTestRunner } = await import('../services/package-test-runner');
-		return new PackageTestRunner(this).reportEndToEndTestCoverage(scripts);
+		return new PackageTestRunner(this).reportEndToEndTestCoverage(scripts, options);
+	}
+
+	async loadSavedTestCoverage(): Promise<SavedCoverage[]>
+	{
+		const { PackageTestRunner } = await import('../services/package-test-runner');
+		return new PackageTestRunner(this).loadSavedCoverage();
+	}
+
+	async reportSavedTestCoverage(coverage: SavedCoverage, options?: ReportCoverageOptions): Promise<CoverageReport>
+	{
+		const { PackageTestRunner } = await import('../services/package-test-runner');
+		return new PackageTestRunner(this).reportSavedCoverage(coverage, options);
+	}
+
+	async describeChangedTestSources(coverage: SavedCoverage): Promise<string | null>
+	{
+		const { PackageTestRunner } = await import('../services/package-test-runner');
+		return new PackageTestRunner(this).describeChangedSources(coverage);
+	}
+
+	async reportCombinedTestCoverage(coverages: SavedCoverage[]): Promise<CoverageReport>
+	{
+		const { PackageTestRunner } = await import('../services/package-test-runner');
+		return new PackageTestRunner(this).reportCombinedCoverage(coverages);
 	}
 
 	async createMigrator()

@@ -178,7 +178,10 @@ export function runUnitTestsTask(extension: BasePackage, args: Record<string, an
 			return hasChromium ? result : appendNoChromiumWarning(result);
 		}
 
-		return appendCoverage(result, await extension.reportUnitTestCoverage(coverage));
+		// E2E tests run under coverage too: the thresholds are checked against the total.
+		return appendCoverage(result, await extension.reportUnitTestCoverage(coverage, {
+			checksThresholds: !args.combinesCoverage,
+		}));
 	};
 
 	// Cheap up-front check: no unit test files means there's nothing to run, so skip before
