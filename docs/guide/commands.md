@@ -97,6 +97,7 @@ chef typecheck [extensions...] [options]
 | `--file <patterns...>` | Проверить конкретные файлы (пути относительно директории расширения) |
 | `--exclude <patterns...>` | Исключить файлы из проверки (пути или glob-паттерны относительно директории расширения) |
 | `--tests` | Проверить также TypeScript-файлы тестов расширения (`test/`, `tests/`) |
+| `--tests-only` | Проверить только TypeScript-файлы тестов, без `src/` |
 
 ```bash
 chef typecheck main.core                           # Проверить конкретное расширение
@@ -104,6 +105,7 @@ chef typecheck ui.bbcode.*                         # Проверить груп
 chef typecheck main.core --file src/lib/dom.ts     # Проверить конкретный файл
 chef typecheck main.core --exclude 'src/legacy/**' # Исключить файлы из проверки
 chef typecheck main.core --tests                   # Проверить и тесты
+chef typecheck main.core --tests-only              # Проверить только тесты
 chef typecheck                                     # Проверить всё в текущей директории
 ```
 

@@ -241,6 +241,7 @@ By default only the extension code in `src/` is checked. With `--tests`, `chef t
 
 ```bash
 chef typecheck main.core --tests
+chef typecheck main.core --tests-only                 # Only the tests, without src/
 chef typecheck main.core --file test/unit/dom.test.ts # A test file is checked without --tests too
 ```
 

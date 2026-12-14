@@ -23,6 +23,8 @@ export type TypecheckOptions = JsonInputOptions & TargetSelector & {
 	exclude?: string[],
 	/** Also check the TypeScript files of the extension tests (`test/`, `tests/`). */
 	tests?: boolean,
+	/** Check only the TypeScript files of the extension tests and leave the sources out. */
+	testsOnly?: boolean,
 };
 
 export type TypecheckDetails = {
@@ -162,6 +164,7 @@ async function typecheckOne(
 			compilerOptions,
 			files,
 			includeTests: options.tests,
+			testsOnly: options.testsOnly,
 			exclude: [
 				extensionPackage.getOutputJsPath(),
 				extensionPackage.getOutputCssPath(),

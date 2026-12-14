@@ -28,6 +28,7 @@ type TypecheckOptions = {
 	files?: string[];
 	exclude?: string[];
 	tests?: boolean;
+	testsOnly?: boolean;
 };
 
 function createTypecheckTask(extension: BasePackage, options: TypecheckOptions): Task
@@ -92,6 +93,7 @@ function createTypecheckTask(extension: BasePackage, options: TypecheckOptions):
 				compilerOptions,
 				files,
 				includeTests: options.tests,
+				testsOnly: options.testsOnly,
 				exclude: [
 					extension.getOutputJsPath(),
 					extension.getOutputCssPath(),
@@ -138,6 +140,7 @@ typecheckCommand
 	.addOption(new Option('--file <patterns...>', 'Check specific files (paths relative to extension root)'))
 	.addOption(new Option('--exclude <patterns...>', 'Exclude files from type checking (paths relative to extension root)'))
 	.addOption(new Option('--tests', 'Also check the TypeScript files of the extension tests (test/, tests/)'))
+	.addOption(new Option('--tests-only', 'Check only the TypeScript files of the extension tests, without src/'))
 	.addOption(createReporterOption())
 	.action(async (extensions: string[], args) => {
 		if (args.reporter === 'json')
@@ -148,6 +151,7 @@ typecheckCommand
 				files: args.file,
 				exclude: args.exclude,
 				tests: args.tests,
+				testsOnly: args.testsOnly,
 			});
 			await emitJson(result);
 			process.exit(result.success ? 0 : 1);
@@ -162,6 +166,7 @@ typecheckCommand
 			files: args.file,
 			exclude: args.exclude,
 			tests: args.tests,
+			testsOnly: args.testsOnly,
 		};
 
 		const extensionsStream: NodeJS.ReadableStream = (() => {

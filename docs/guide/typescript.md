@@ -241,6 +241,7 @@ chef typecheck                                 # Проверить всё в т
 
 ```bash
 chef typecheck main.core --tests
+chef typecheck main.core --tests-only                 # Только тесты, без src/
 chef typecheck main.core --file test/unit/dom.test.ts # Файл теста проверяется и без --tests
 ```
 

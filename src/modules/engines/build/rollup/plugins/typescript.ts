@@ -33,6 +33,8 @@ export interface TypeCheckOptions
 	 * leaves them out: tests are bundled separately and their types are only checked on request.
 	 */
 	includeTests?: boolean;
+	/** Check only the TypeScript files of the extension tests and leave the sources out. */
+	testsOnly?: boolean;
 }
 
 export interface TypeCheckResult
@@ -119,32 +121,39 @@ export async function checkTypes(options: TypeCheckOptions): Promise<TypeCheckRe
 	const isExcluded = createPathFilter(excludePatterns);
 	const packageRootPosix = normalizePath(packageRoot);
 
-	const program = api.createProgram(rootNames, typeCheckCompilerOptions);
+	const filterFiles = options.files?.map((f) => normalizePath(path.resolve(f)));
+	const isNamedTestFile = (fileName: string) => isTestFile(packageRoot, path.resolve(fileName));
+	const namesOnlyTestFiles = options.files?.length > 0 && options.files.every(isNamedTestFile);
+	// A test file named in `files` is checked even without `includeTests`: nothing else would.
+	const includeTests = options.includeTests || options.testsOnly || options.files?.some(isNamedTestFile);
+	// The sources' program is the slowest part of the check: it is not built when no source
+	// file could be reported anyway.
+	const checkSources = !options.testsOnly && !namesOnlyTestFiles;
+
 	const diagnostics: Diagnostic[] = [];
 
-	try
+	if (checkSources)
 	{
-		const sourceFiles = program.getSourceFileNames().filter((fileName) => {
-			const fileNamePosix = normalizePath(fileName);
-			return fileNamePosix.startsWith(packageRootPosix)
-				&& !fileNamePosix.includes('/node_modules/')
-				&& !isExcluded(fileName);
-		});
+		const program = api.createProgram(rootNames, typeCheckCompilerOptions);
 
-		// Only the extension's own files are asked for diagnostics. Dependencies written in Flow
-		// are parsed as `.js` and produce syntax errors that must not leak into the result.
-		diagnostics.push(...collectDiagnostics(program, sourceFiles));
-	}
-	finally
-	{
-		program.dispose();
-	}
+		try
+		{
+			const sourceFiles = program.getSourceFileNames().filter((fileName) => {
+				const fileNamePosix = normalizePath(fileName);
+				return fileNamePosix.startsWith(packageRootPosix)
+					&& !fileNamePosix.includes('/node_modules/')
+					&& !isExcluded(fileName);
+			});
 
-	// A test file named in `files` is checked even without `includeTests`: nothing else would.
-	const filterFiles = options.files?.map((f) => normalizePath(path.resolve(f)));
-	const includeTests = options.includeTests || options.files?.some((fileName) => {
-		return isTestFile(packageRoot, path.resolve(fileName));
-	});
+			// Only the extension's own files are asked for diagnostics. Dependencies written in Flow
+			// are parsed as `.js` and produce syntax errors that must not leak into the result.
+			diagnostics.push(...collectDiagnostics(program, sourceFiles));
+		}
+		finally
+		{
+			program.dispose();
+		}
+	}
 
 	if (includeTests)
 	{

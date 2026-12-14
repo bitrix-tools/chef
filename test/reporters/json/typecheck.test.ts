@@ -38,6 +38,15 @@ describe('chef.typecheck', () => {
 		assert.isTrue(files.some((file) => file?.endsWith('tests/unit/sum.unit.ts')));
 	});
 
+	it('checks only the extension tests with testsOnly: true', async () => {
+		const r = await typecheck({ cwd: sourceRepo, extension: 'ui.ts-tests-only', testsOnly: true });
+
+		assert.isFalse(r.success);
+		const files = r.extensions[0].errors.map((error) => error.file);
+		assert.isNotEmpty(files);
+		assert.isTrue(files.every((file) => file?.endsWith('tests/unit/sum.unit.ts')));
+	});
+
 	it('leaves the extension tests out by default', async () => {
 		const r = await typecheck({ cwd: sourceRepo, extension: 'ui.ts-tests-error' });
 

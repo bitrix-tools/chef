@@ -219,5 +219,36 @@ describe('checkTypes', () => {
 
 			assert.deepEqual(testErrors(result.errors, extensionPath), ['tests/e2e/page.spec.ts:1 TS2593']);
 		});
+
+		it('should check the sources and the tests with includeTests', async () => {
+			const extensionPath = path.join(fixturesPath, 'ts-tests-only');
+
+			const result = await checkTypes({ packageRoot: extensionPath, includeTests: true });
+
+			assert.sameMembers(testErrors(result.errors, extensionPath), [
+				'src/index.ts:3 TS2322',
+				'tests/unit/sum.unit.ts:5 TS2322',
+			]);
+		});
+
+		it('should check only the tests with testsOnly', async () => {
+			const extensionPath = path.join(fixturesPath, 'ts-tests-only');
+
+			const result = await checkTypes({ packageRoot: extensionPath, testsOnly: true });
+
+			assert.deepEqual(testErrors(result.errors, extensionPath), ['tests/unit/sum.unit.ts:5 TS2322']);
+		});
+
+		it('should check only the named test files with testsOnly and files', async () => {
+			const extensionPath = path.join(fixturesPath, 'ts-tests-error');
+
+			const result = await checkTypes({
+				packageRoot: extensionPath,
+				testsOnly: true,
+				files: [path.join(extensionPath, 'tests/e2e/page.spec.ts')],
+			});
+
+			assert.deepEqual(testErrors(result.errors, extensionPath), ['tests/e2e/page.spec.ts:1 TS2593']);
+		});
 	});
 });

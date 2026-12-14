@@ -81,6 +81,14 @@ describe('chef typecheck', () => {
 		assert.include(output, 'sum.unit.ts');
 	});
 
+	it('should check only the extension tests with --tests-only', async () => {
+		const { exitCode, output } = await runChef(['typecheck', 'ui.ts-tests-only', '--tests-only'], { cwd: tmpRepo });
+
+		assert.equal(exitCode, 1);
+		assert.include(output, 'sum.unit.ts');
+		assert.notInclude(output, 'index.ts');
+	});
+
 	it('should leave the extension tests out without --tests', async () => {
 		const { exitCode, output } = await runChef(['typecheck', 'ui.ts-tests-error'], { cwd: tmpRepo });
 
