@@ -309,7 +309,7 @@ A file from `src/` that no test imports is in the table too, at 0%. Otherwise an
 E2E tests open Bitrix pages, and the pages load the built bundles. The tests need no changes: chef turns coverage on for every page a test opens in Chromium and maps it back to the source through the bundle's source map.
 
 - `chef test e2e <extension> --coverage` measures coverage of that extension's code, as for unit tests: a table of the `src/` files, untested files at 0%, thresholds from `bundle.config.js`.
-- `chef test module <module> --coverage` measures coverage of the module's extensions whose bundles at least one page loaded. Extensions that were not loaded are left out of the report: a module has too many of them for a table of zeros to say anything. A module report has no thresholds.
+- `chef test module <module> --coverage` measures coverage of the module's extensions whose bundles at least one page loaded. Extensions that were not loaded are left out of the report: a module has too many of them for a table of zeros to say anything. Each extension in the report is checked against the [thresholds](#coverage-thresholds) of its own `bundle.config.js`; a module has no thresholds of its own.
 - `chef test --coverage` runs both unit and e2e tests and shows the coverage of each kind on its own.
 
 Coverage by e2e tests counts only a bundle the stand serves byte for byte as it is in the repository: a source map of another build would point at the wrong lines. When the bundle on the stand differs, has no source map, or no page loaded it, chef says so below the table. Then rebuild the extension or update the stand. The bundle's source map is turned on by the `sourceMaps` option of `bundle.config.js`, on by default.
@@ -354,6 +354,37 @@ The metrics are `statements`, `branches`, `functions` and `lines`. A metric with
 
 The exit code is `1`. Without `--coverage` thresholds are not checked, so a regular test run is not slowed down.
 
+Well covered files hide a poorly covered one in the total: an extension can keep 85% of its lines covered while a new file in it is not covered at all. To make each file meet the same thresholds, add `perFile: true`:
+
+```js
+tests: {
+	coverage: {
+		lines: 80,
+		perFile: true,
+	},
+},
+```
+
+Then both the total and each file of the report are checked, a file at 0% that no test imports included. Below the table come the files under a threshold and the metrics they lack; the first five by path, the rest as a count:
+
+```
+ ✗ Unit tests (coverage below threshold)
+   │ ...
+   │ 7 files below the coverage threshold:
+   │   src/format.ts       lines 62.5% < 80%
+   │   src/untested.ts     lines 0% < 80%
+   │   ...
+   │   … 2 more
+```
+
+In a module report (`chef test module <module> --coverage`) each extension in the report is checked against the thresholds of its own `bundle.config.js`, with `perFile` when it is set there. An extension without thresholds is not checked, and a module has no thresholds config of its own. A shortfall names the extension; the exit code and the error are the same as for an extension:
+
+```
+   │ Coverage of lines in ui.bbcode.parser 64.2% is below the threshold of 80%
+   │ 1 file of ui.bbcode.parser below the coverage threshold:
+   │   bbcode/parser/src/untested.ts  lines 0% < 80%
+```
+
 #### Excluding code from coverage
 
 A comment leaves code the tests are not meant to run out of the count. Usually it is a guard branch: it fires only when the calling code is wrong, and without the comment a threshold of 100% can't be met.
@@ -393,7 +424,7 @@ The comments work in TypeScript and JavaScript sources, Flow included, for unit 
 - Tests run slower under coverage: the browser counts every block of code that runs. How much slower depends on the tests; tests with long loops show it most.
 - `--list` does not measure coverage.
 
-With `--reporter json` the total and the files come in the `coverage` field of the unit or e2e part (see the [response format](./json/response-format#test)), and a shortfall comes as a `CF.COVERAGE_BELOW_THRESHOLD` error. With `--reporter teamcity` the table is printed after the test results.
+With `--reporter json` the total and the files come in the `coverage` field of the unit or e2e part (see the [response format](./json/response-format#test)), and a shortfall comes as a `CF.COVERAGE_BELOW_THRESHOLD` error: one for each metric of the total and, with `perFile`, of each file below a threshold. With `--reporter teamcity` the table is printed after the test results.
 
 ### Browsers
 

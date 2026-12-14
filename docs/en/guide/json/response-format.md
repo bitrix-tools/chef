@@ -197,8 +197,14 @@ type CoverageReport = {
     uncoveredLines: string;                         // uncovered lines as ranges: '11-13,23'
   }[];
   outputDirectory: string;                          // where lcov.info, cobertura-coverage.xml, index.html are
-  thresholds: Partial<Record<'statements' | 'branches' | 'functions' | 'lines', number>>;  // thresholds from bundle.config; {} when none is set
-  shortfalls: { metric: string; actual: number; expected: number }[];  // metrics below the bundle.config threshold
+  thresholds: Partial<Record<'statements' | 'branches' | 'functions' | 'lines', number>>;  // thresholds from bundle.config, without perFile; {} when none is set, and for a module
+  shortfalls: {                                     // metrics below the bundle.config threshold
+    metric: string;
+    actual: number;
+    expected: number;
+    file?: string;                                  // a file below the threshold (perFile), path as in files; absent for the total
+    extension?: string;                             // for a module: the extension whose thresholds were checked
+  }[];
   warnings: string[];                               // what the report left out and why: another build on the stand, no source map
 };
 
