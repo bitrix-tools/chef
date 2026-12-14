@@ -1,3 +1,7 @@
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+
 import { describe, it } from 'mocha';
 import { assert } from 'chai';
 
@@ -7,6 +11,7 @@ import {
 	findShortfalls,
 	formatUncoveredLines,
 	isOwnSource,
+	writeForwardSlashes,
 } from '../../../../src/modules/engines/test/coverage/create-coverage-report';
 
 import type {
@@ -131,5 +136,25 @@ describe('checkExtensionThresholds', () => {
 				extension: 'ui.bbcode.parser',
 			},
 		]);
+	});
+});
+
+describe('writeForwardSlashes', () => {
+	it('turns the paths of the files in lcov and cobertura to forward slashes', () => {
+		const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'chef-coverage-paths-'));
+		fs.writeFileSync(path.join(directory, 'lcov.info'), 'TN:\nSF:src\\nodes\\node.ts\nFN:1,add\nend_of_record\n');
+		fs.writeFileSync(
+			path.join(directory, 'cobertura-coverage.xml'),
+			'<source>C:\\work\\ext</source><class name="node.ts" filename="src\\nodes\\node.ts">',
+		);
+
+		writeForwardSlashes(directory);
+
+		assert.equal(fs.readFileSync(path.join(directory, 'lcov.info'), 'utf8'), 'TN:\nSF:src/nodes/node.ts\nFN:1,add\nend_of_record\n');
+		assert.equal(
+			fs.readFileSync(path.join(directory, 'cobertura-coverage.xml'), 'utf8'),
+			'<source>C:\\work\\ext</source><class name="node.ts" filename="src/nodes/node.ts">',
+		);
+		fs.rmSync(directory, { recursive: true, force: true });
 	});
 });

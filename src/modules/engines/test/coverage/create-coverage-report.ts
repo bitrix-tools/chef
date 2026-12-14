@@ -127,9 +127,6 @@ export async function createCoverageReport(options: CreateCoverageReportOptions)
 		baseDir: packageRoot,
 		reports: ['v8', 'lcovonly', 'cobertura'],
 		sourceFilter: (sourcePath: string) => ownSources.has(normalizePath(sourcePath)),
-		// Forward slashes on any system: lcov and cobertura made on Windows must still match
-		// the files of the repository elsewhere, as in a merge request.
-		sourcePath: (sourcePath: string) => normalizePath(sourcePath),
 		logging: 'error',
 	});
 
@@ -138,6 +135,7 @@ export async function createCoverageReport(options: CreateCoverageReportOptions)
 	await report.add(entries.filter((entry) => toOwnSources(entry.sourceMap.sources).length > 0));
 
 	const results = await report.generate();
+	writeForwardSlashes(options.outputDirectory);
 	const files = (results?.files ?? [])
 		.map((file) => ({
 			file: normalizePath(file.sourcePath),
@@ -158,6 +156,29 @@ export async function createCoverageReport(options: CreateCoverageReportOptions)
 		shortfalls: checkCoverageThresholds(files, options.thresholds ?? {}),
 		warnings: options.warnings ?? [],
 	};
+}
+
+/**
+ * The LCOV and Cobertura writers give the paths of the files with the separator of the
+ * system. On Windows they are turned to forward slashes, so that a report made there still
+ * matches the files of the repository elsewhere, as in a merge request.
+ */
+export function writeForwardSlashes(outputDirectory: string): void
+{
+	const reportPaths = [
+		{ file: 'lcov.info', pattern: /^SF:.*$/gm },
+		{ file: 'cobertura-coverage.xml', pattern: /filename="[^"]*"/g },
+	];
+
+	for (const { file, pattern } of reportPaths)
+	{
+		const reportFile = path.join(outputDirectory, file);
+		if (fs.existsSync(reportFile))
+		{
+			const content = fs.readFileSync(reportFile, 'utf8');
+			fs.writeFileSync(reportFile, content.replace(pattern, (match) => match.replaceAll('\\', '/')));
+		}
+	}
 }
 
 function toSummary(summary: Partial<Record<CoverageMetric, { covered: number; total: number }>>): CoverageSummary
