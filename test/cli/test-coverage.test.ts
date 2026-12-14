@@ -103,7 +103,7 @@ describe('chef test coverage', () => {
 			assert.isAbove(total, e2e);
 			assert.match(output.slice(e2e, total), /All files\s+0%/);
 			assert.match(output.slice(total), /All files\s+100%/);
-			assert.include(output.slice(total), 'test/test-results/coverage/index.html');
+			assert.include(output.slice(total), path.join('test', 'test-results', 'coverage', 'index.html'));
 			assert.isTrue(fs.existsSync(path.join(testResultsDirectory, 'coverage', 'lcov.info')));
 		});
 

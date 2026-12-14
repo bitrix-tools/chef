@@ -156,7 +156,9 @@ describe('checkTypes', () => {
 	});
 	describe('tests', () => {
 		const testErrors = (errors: Awaited<ReturnType<typeof checkTypes>>['errors'], root: string) => {
-			return errors.map((error) => `${path.relative(root, error.loc!.file)}:${error.loc!.line} ${error.message.slice(0, 6)}`);
+			// Forward slashes on any system, so the paths compare alike on Windows.
+			const toRelative = (file: string) => path.relative(root, file).split(path.sep).join('/');
+			return errors.map((error) => `${toRelative(error.loc!.file)}:${error.loc!.line} ${error.message.slice(0, 6)}`);
 		};
 
 		it('should not check tests by default', async () => {

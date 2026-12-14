@@ -127,6 +127,9 @@ export async function createCoverageReport(options: CreateCoverageReportOptions)
 		baseDir: packageRoot,
 		reports: ['v8', 'lcovonly', 'cobertura'],
 		sourceFilter: (sourcePath: string) => ownSources.has(normalizePath(sourcePath)),
+		// Forward slashes on any system: lcov and cobertura made on Windows must still match
+		// the files of the repository elsewhere, as in a merge request.
+		sourcePath: (sourcePath: string) => normalizePath(sourcePath),
 		logging: 'error',
 	});
 
