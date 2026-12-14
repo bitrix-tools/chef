@@ -1,5 +1,20 @@
 # Changelog
 
+## v2.7.0 <Badge type="tip" text="12/14/2026" />
+
+Code coverage. `chef test --coverage` shows how much of an extension's source the tests run. The flag also works with `chef test unit`, `chef test e2e` and `chef test module`. Coverage is measured in Chromium and needs no change to the tests: for e2e tests chef turns it on in the pages they open and maps it to the source through the bundle's source map.
+
+After the results comes a table of the files coverage is missing in, with the total. HTML, LCOV and Cobertura reports are saved next to the tests. A source file no test imports counts at 0%. When both unit and e2e tests run, their combined total is shown. `chef test coverage` builds the report from the saved measurements without running the tests.
+
+Minimum coverage is set in `bundle.config`, in `tests.coverage`; with `perFile: true` each file must meet it too. Below it the run fails with `CF3011`. A module report checks each extension against its own thresholds. Code is left out of the count with `/* v8 ignore … */` comments.
+
+`chef typecheck --tests` also checks the TypeScript files of tests in `test/` and `tests/`. Unit tests are checked with the Mocha, Chai and sinon globals, e2e tests with the Node.js types. `--tests-only` checks the tests alone.
+
+The `chef test` output is tidier:
+- the `.env.test` warnings come before the run;
+- output blocks are set apart by a blank line;
+- an e2e spec that failed to load because of a missing package is named by its file instead of `<anonymous>`.
+
 ## v2.6.2 <Badge type="tip" text="12/11/2026" />
 
 The built chef starts faster: its modules are no longer loaded through tsx. TypeScript configs of Playwright and oxlint are still supported. Building a small JS extension takes about a third less CPU time, and `chef typecheck` half as much. Without a target, `build`, `lint`, `typecheck`, `test` and `chef aliases` no longer look for extensions in `node_modules`, `.git` and linked git worktrees. In a repository with several worktrees the search is dozens of times faster: `chef aliases` in a large repository took 150 s and now takes about 10 s. When chef runs inside a worktree, it processes that worktree.
