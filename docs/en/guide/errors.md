@@ -368,7 +368,32 @@ A run with `--coverage` measured coverage below a threshold from `tests.coverage
 - Open the report `test-results/coverage/index.html` next to the tests (`tests/unit/` or `tests/e2e/`) and add tests for the uncovered code
 - Or revise the threshold in `bundle.config.js` if it is set too high
 
+When both unit and e2e tests run, the threshold is checked against their total: its report is in `tests/test-results/coverage/index.html`.
+
 See [Code coverage](/en/guide/testing#code-coverage) for details.
+
+### CF3012 — No Saved Coverage {#CF3012}
+
+`chef test coverage` builds a report from the coverage runs with `--coverage` save, and the extension has none: its tests never ran with `--coverage`, or the saved coverage was removed with `tests/test-results/`.
+
+**How to fix:**
+
+Run the tests with coverage, then ask for the report again:
+
+```bash
+chef test vendor.my-extension --coverage
+chef test coverage vendor.my-extension
+```
+
+### CF3013 — Coverage Measured Before the Source Changed {#CF3013}
+
+A warning of `chef test coverage`: the extension's source changed after the coverage was measured, so the lines of the report may not match the current code.
+
+**How to fix:**
+
+Run the tests of that kind with `--coverage` again — the warning names the command.
+
+See [Report without running the tests](/en/guide/testing#report-without-running-the-tests) for details.
 
 ## CF5xxx — Environment {#environment}
 

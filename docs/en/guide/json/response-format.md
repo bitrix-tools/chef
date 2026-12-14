@@ -11,7 +11,7 @@ Every response starts with the same set of fields:
   "chefVersion": "1.10.0",   // chef version
   "cwd": "/path/to/project", // working directory the command was run from
   "success": true,           // overall success
-  "command": "build"         // 'build' | 'lint' | 'test' | 'typecheck' | 'diag.<sub>'
+  "command": "build"         // 'build' | 'lint' | 'test' | 'test.coverage' | 'typecheck' | 'diag.<sub>'
 }
 ```
 
@@ -170,6 +170,7 @@ TS errors are in `errors[]` of the extension, with a `frame` field (source snipp
 type TestDetails = {
   unit: TestKindDetails;
   e2e: TestKindDetails;
+  coverage?: CoverageReport;      // with --coverage of an extension with unit and e2e tests: the total of both kinds, the thresholds are checked against it
 };
 
 type TestKindDetails = {
@@ -250,6 +251,27 @@ Retries are counted by the final attempt: a test that passed on a retry counts i
 With `--list` the tests do not run: each browser has `status: 'listed'`, and a test that will be skipped gets `skipped: true` and, when the reason is known before the run, `skipReason`. Only skips Playwright works out while loading the file are known: `test.skip('title', ...)` and `test.fixme(...)` (without a reason), `test.skip(condition, 'reason')` in a `describe` body. A call in the test body and `test.skip(({ browserName }) => ..., 'reason')` act only when the test runs, so such a test has no `skipped` in the list. In unit tests `it.skip` and `describe.skip` set `skipped: true`, with no reason. See [listing without running](../testing#listing-without-running).
 
 For each failed test a record lands in `extensions[].errors[]` with `frame`/`file`/`line`/`column` — without a full stack trace.
+
+When both kinds of tests run with `--coverage`, `coverage` of the unit and e2e parts comes without thresholds (`thresholds: {}`, `shortfalls: []`), and a shortfall of the total comes as `CF.COVERAGE_BELOW_THRESHOLD` errors in `errors[]`. When one kind measured no coverage, the total is that of the other.
+
+#### `test.coverage`
+
+A coverage report without running the tests: `chef test coverage <extension> --reporter json` (see [report without a run](../testing#report-without-running-the-tests)).
+
+```ts
+type TestCoverageDetails = {
+  unit?: SavedKindCoverage;       // the last coverage of unit tests; absent when none is saved
+  e2e?: SavedKindCoverage;        // the last coverage of e2e tests; absent when none is saved
+  coverage?: CoverageReport;      // the total, when both kinds are saved
+};
+
+type SavedKindCoverage = {
+  measuredAt: string;             // when it was measured, ISO 8601
+  coverage: CoverageReport;       // with thresholds only when one kind is saved
+};
+```
+
+An extension named exactly with no saved coverage comes with `success: false` and a `CF.COVERAGE_DATA_NOT_FOUND` error; one found by a pattern or under `--path` is left out. When no extension has saved coverage, the `CF.COVERAGE_DATA_NOT_FOUND` error comes in the root `error`. A shortfall comes as `CF.COVERAGE_BELOW_THRESHOLD` errors, source changed after the coverage was measured as a `CF.COVERAGE_DATA_OUTDATED` warning in `warnings[]`.
 
 ## Shape 2: reports (`diag.*`)
 

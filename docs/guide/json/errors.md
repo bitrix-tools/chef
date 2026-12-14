@@ -56,6 +56,8 @@
 |----------------------------------|-------------------------------------------------------|
 | `CF.TEST_FAILED`                 | Хотя бы один тест упал.                               |
 | `CF.COVERAGE_BELOW_THRESHOLD`    | Покрытие unit-тестами ниже порога из `bundle.config`. |
+| `CF.COVERAGE_DATA_NOT_FOUND`     | Нет сохранённых замеров покрытия для `chef test coverage`. |
+| `CF.COVERAGE_DATA_OUTDATED`      | Предупреждение: исходники изменились после замера покрытия. |
 | `CF.PLAYWRIGHT_ERROR`            | Ошибка запуска Playwright (например, нет браузеров). |
 | `CF.UNKNOWN_BROWSER`             | Запрошен неизвестный браузер.                         |
 | `CF.PLAYWRIGHT_CONFIG_NOT_FOUND` | Не найден `playwright.config`.                        |

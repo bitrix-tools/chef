@@ -84,6 +84,9 @@ chef test vendor.my-extension --list
 # Code coverage by tests
 chef test unit vendor.my-extension --coverage
 
+# Coverage report of the last runs without running the tests
+chef test coverage vendor.my-extension
+
 # Watch mode — rerun on changes
 chef test vendor.my-extension -w
 ```
@@ -310,9 +313,61 @@ E2E tests open Bitrix pages, and the pages load the built bundles. The tests nee
 
 - `chef test e2e <extension> --coverage` measures coverage of that extension's code, as for unit tests: a table of the `src/` files, untested files at 0%, thresholds from `bundle.config.js`.
 - `chef test module <module> --coverage` measures coverage of the module's extensions whose bundles at least one page loaded. Extensions that were not loaded are left out of the report: a module has too many of them for a table of zeros to say anything. Each extension in the report is checked against the [thresholds](#coverage-thresholds) of its own `bundle.config.js`; a module has no thresholds of its own.
-- `chef test --coverage` runs both unit and e2e tests and shows the coverage of each kind on its own.
+- `chef test <extension> --coverage` runs both unit and e2e tests: it shows the coverage of each kind, and after them the [total](#total-of-unit-and-e2e-tests).
 
 Coverage by e2e tests counts only a bundle the stand serves byte for byte as it is in the repository: a source map of another build would point at the wrong lines. When the bundle on the stand differs, has no source map, or no page loaded it, chef says so below the table. Then rebuild the extension or update the stand. The bundle's source map is turned on by the `sourceMaps` option of `bundle.config.js`, on by default.
+
+#### Total of unit and e2e tests
+
+When the extension has both unit and e2e tests, `chef test <extension> --coverage` shows the table of each kind, and after them the total in the same form. A line only the e2e tests ran counts as covered in the total, as does a line only the unit tests ran:
+
+```
+ ✓ Unit tests
+   │ Coverage
+   │ ...
+   │ All files                  85.3%     80.4%      88.1%       86.1%
+ ✓ E2E tests
+   │ Coverage
+   │ ...
+   │ All files                  41.0%     30.2%      45.5%       42.7%
+ ✓ Coverage (unit + e2e)
+   │ Coverage
+   │ File                       Lines  Branches  Functions  Statements  Uncovered lines
+   │ ─────────────────────────────────────────────────────────────────────────────────────
+   │ src/url-policy.ts          50.0%     42.8%      50.0%       52.3%  9-14
+   │ 6 files covered in full
+   │ ─────────────────────────────────────────────────────────────────────────────────────
+   │ All files                  92.4%     88.0%      94.7%       93.2%
+   │ Threshold                    80%       70%
+   │
+   │ Report: vendor/my-extension/tests/test-results/coverage/index.html
+```
+
+The [thresholds](#coverage-thresholds) are then checked against the total only: the tables of unit and e2e tests have no `Threshold` row. When one kind measured no coverage — say, `--grep` selected no e2e test, or the page of an e2e test failed to load — the total is that of the other kind, the task is named `Coverage (unit only)` or `Coverage (e2e only)`, and the thresholds are checked against it.
+
+`chef test unit` and `chef test e2e` show and check the coverage of their own kind, as before. Coverage these commands measured separately can be added up by a [report without a run](#report-without-running-the-tests).
+
+#### Report without running the tests
+
+Each run with `--coverage` saves the coverage it measured. `chef test coverage` builds a report from the saved coverage without running the tests:
+
+```bash
+chef test coverage vendor.my-extension
+chef test coverage vendor.my-extension --reporter json
+chef test coverage                       # extensions with saved coverage in the current directory
+```
+
+The command takes the last coverage of unit and e2e tests, whichever there is, and shows what a run shows: the table of each kind with the time it was measured (`Unit tests (measured 2026-12-14 10:31)`), the total when both kinds are saved, and the check of the [thresholds](#coverage-thresholds) — against the total, or against the only kind. The report files are written again. When coverage is below a threshold, the exit code is `1`.
+
+This adds up coverage of different commands — say, `chef test unit` in the morning and `chef test e2e` after the stand is updated — or brings back the HTML report of e2e tests that Playwright removed on the next run.
+
+When the extension's source changed after the coverage was measured, the table of that kind has a warning below it: the lines may not match the current code.
+
+```
+   │ Source changed after the coverage was measured (src/parser.ts): lines may not match, run chef test unit vendor.my-extension --coverage
+```
+
+When the extension has no saved coverage, the command fails with `CF3012` and tells how to measure it. Without an extension name the command looks for extensions in the current directory (or in `--path`) and shows only those with saved coverage.
 
 #### Report files
 
@@ -323,6 +378,10 @@ Next to the tests, in `test-results/coverage/` (`tests/unit/test-results/coverag
 | `index.html` | A report for the browser: the source of each file with uncovered lines and branches highlighted |
 | `lcov.info` | LCOV format, read by IDEs and coverage services |
 | `cobertura-coverage.xml` | Cobertura format: GitLab shows coverage in a merge request from it |
+
+The total of unit and e2e tests writes the same files to the extension's `tests/test-results/coverage/` (`test/test-results/coverage/` when the tests lie in `test/`).
+
+chef saves the coverage for the total and for a report without a run in `tests/test-results/coverage-data/`: `unit.json` and `e2e.json`, from the last run of each kind with `--coverage`. They lie apart from the reports because Playwright empties `tests/e2e/test-results/` at the start of each e2e run.
 
 Each run overwrites the report. Playwright keeps e2e test results in `test-results` too: if the directory is not in `.gitignore` yet, add it there.
 
@@ -344,7 +403,7 @@ module.exports = {
 };
 ```
 
-The metrics are `statements`, `branches`, `functions` and `lines`. A metric without a threshold is not checked. The thresholds are the same for unit and e2e tests, and each kind is checked on its own. When the extension total falls below a threshold, a run with `--coverage` fails even if every test passed:
+The metrics are `statements`, `branches`, `functions` and `lines`. A metric without a threshold is not checked. The thresholds are the same for unit and e2e tests. When one kind runs, its total is checked; when both run, the [total of both](#total-of-unit-and-e2e-tests) is. When the extension total falls below a threshold, a run with `--coverage` fails even if every test passed:
 
 ```
  ✗ Unit tests (coverage below threshold)
@@ -420,11 +479,10 @@ The comments work in TypeScript and JavaScript sources, Flow included, for unit 
 #### Limitations
 
 - Coverage is measured in Chromium only: Firefox and WebKit have no API for it. Tests run in them as usual, and when the run has no Chromium at all, chef warns and suggests `--project chromium`.
-- Coverage by unit and e2e tests is not merged into one report.
 - Tests run slower under coverage: the browser counts every block of code that runs. How much slower depends on the tests; tests with long loops show it most.
 - `--list` does not measure coverage.
 
-With `--reporter json` the total and the files come in the `coverage` field of the unit or e2e part (see the [response format](./json/response-format#test)), and a shortfall comes as a `CF.COVERAGE_BELOW_THRESHOLD` error: one for each metric of the total and, with `perFile`, of each file below a threshold. With `--reporter teamcity` the table is printed after the test results.
+With `--reporter json` the total and the files come in the `coverage` field of the unit or e2e part, the total of both in the `coverage` field next to them (see the [response format](./json/response-format#test)), and a shortfall comes as a `CF.COVERAGE_BELOW_THRESHOLD` error: one for each metric of the total and, with `perFile`, of each file below a threshold. With `--reporter teamcity` the table is printed after the test results.
 
 ### Browsers
 

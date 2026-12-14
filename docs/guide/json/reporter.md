@@ -28,6 +28,7 @@ chef diag circular-deps --reporter json
 | `chef build`                     | ✓                 |
 | `chef lint`                      | ✓                 |
 | `chef test`                      | ✓                 |
+| `chef test coverage`             | ✓                 |
 | `chef typecheck`                 | ✓                 |
 | `chef diag top-used`             | ✓                 |
 | `chef diag top-deps`             | ✓                 |

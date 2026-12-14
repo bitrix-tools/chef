@@ -11,7 +11,7 @@
   "chefVersion": "1.10.0",   // версия chef
   "cwd": "/path/to/project", // рабочая директория, в которой запустили команду
   "success": true,           // итоговый успех
-  "command": "build"         // 'build' | 'lint' | 'test' | 'typecheck' | 'diag.<sub>'
+  "command": "build"         // 'build' | 'lint' | 'test' | 'test.coverage' | 'typecheck' | 'diag.<sub>'
 }
 ```
 
@@ -170,6 +170,7 @@ TS-ошибки — в `errors[]` корня extension, с полем `frame` (�
 type TestDetails = {
   unit: TestKindDetails;
   e2e: TestKindDetails;
+  coverage?: CoverageReport;      // с --coverage у расширения с unit- и e2e-тестами: общий итог обоих видов, пороги проверяются по нему
 };
 
 type TestKindDetails = {
@@ -250,6 +251,27 @@ type TestFailure = {
 С `--list` тесты не запускаются: у каждого браузера `status: 'listed'`, а тест, который будет пропущен, получает `skipped: true` и, если причина известна до запуска, `skipReason`. Известны только пропуски, которые Playwright вычисляет при загрузке файла: `test.skip('название', ...)` и `test.fixme(...)` (без причины), `test.skip(условие, 'причина')` в теле `describe`. Вызов в теле теста и `test.skip(({ browserName }) => ..., 'причина')` срабатывают только при запуске — в списке у такого теста `skipped` нет. У unit-тестов `skipped: true` ставят `it.skip` и `describe.skip`, причины нет. Подробнее — в [листинге без прогона](../testing#листинг-без-прогона).
 
 В корневом `extensions[].errors[]` для каждого упавшего теста создаётся запись с `frame`/`file`/`line`/`column` — без полного стек-трейса.
+
+Если прогнаны оба вида тестов с `--coverage`, `coverage` у unit- и e2e-части приходит без порогов (`thresholds: {}`, `shortfalls: []`), а недобор до порога общего итога — ошибками `CF.COVERAGE_BELOW_THRESHOLD` в `errors[]`. Если один из видов покрытия не дал, общий итог считается по другому.
+
+#### `test.coverage`
+
+Отчёт о покрытии без прогона тестов: `chef test coverage <расширение> --reporter json` (см. [отчёт без прогона](../testing#отчет-без-прогона-тестов)).
+
+```ts
+type TestCoverageDetails = {
+  unit?: SavedKindCoverage;       // последний замер unit-тестов; нет, если не сохранён
+  e2e?: SavedKindCoverage;        // последний замер e2e-тестов; нет, если не сохранён
+  coverage?: CoverageReport;      // общий итог, если сохранены оба вида
+};
+
+type SavedKindCoverage = {
+  measuredAt: string;             // когда измерено, ISO 8601
+  coverage: CoverageReport;       // пороги — только если сохранён один вид
+};
+```
+
+Расширение без сохранённых замеров, названное по имени, приходит с `success: false` и ошибкой `CF.COVERAGE_DATA_NOT_FOUND`; найденное по маске или в `--path` в ответ не попадает. Если замеров не нашлось ни у одного расширения, ошибка `CF.COVERAGE_DATA_NOT_FOUND` приходит в корневом `error`. Недобор до порога — ошибки `CF.COVERAGE_BELOW_THRESHOLD`, исходники, изменённые после замера, — предупреждение `CF.COVERAGE_DATA_OUTDATED` в `warnings[]`.
 
 ## Форма 2: отчёты (`diag.*`)
 
