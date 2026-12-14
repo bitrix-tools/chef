@@ -354,6 +354,38 @@ The metrics are `statements`, `branches`, `functions` and `lines`. A metric with
 
 The exit code is `1`. Without `--coverage` thresholds are not checked, so a regular test run is not slowed down.
 
+#### Excluding code from coverage
+
+A comment leaves code the tests are not meant to run out of the count. Usually it is a guard branch: it fires only when the calling code is wrong, and without the comment a threshold of 100% can't be met.
+
+| Comment | What it leaves out |
+|---------|--------------------|
+| `/* v8 ignore next */` | The next line |
+| `/* v8 ignore next 3 */` | The next three lines, any number works |
+| `/* v8 ignore start */` … `/* v8 ignore stop */` | Everything between the comments |
+
+A line comment works as well: `// v8 ignore next`.
+
+```ts
+export function describeKind(kind: string): string
+{
+	switch (kind)
+	{
+		case 'first':
+			return 'First';
+		/* v8 ignore next 2 */
+		default:
+			throw new Error(`Unknown kind: ${kind}`);
+	}
+}
+```
+
+Lines, branches and functions left out are not counted at all: they are not in the `Uncovered lines` column, in the total, or in the threshold check.
+
+The comment has to cover the whole branch: a `default` branch starts at the `default:` label, an `else` branch starts at the word `else` and ends at its closing brace. With `/* v8 ignore next */` above the `throw` alone, the line is left out but the `default` branch stays uncovered. That is why `next 2` in the example sits above `default:`; for a long branch `start` and `stop` are easier.
+
+The comments work in TypeScript and JavaScript sources, Flow included, for unit and e2e tests and in a module report. chef reads them in the source from the source map, not in the bundle, so they work even when the build strips comments from the bundle. `istanbul ignore` comments are not supported.
+
 #### Limitations
 
 - Coverage is measured in Chromium only: Firefox and WebKit have no API for it. Tests run in them as usual, and when the run has no Chromium at all, chef warns and suggests `--project chromium`.
