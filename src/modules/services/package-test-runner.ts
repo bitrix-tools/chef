@@ -191,7 +191,13 @@ export class PackageTestRunner
 		const reportWarnings = [...warnings];
 		try
 		{
-			saveCoverage(this.#coverageDataDirectory(), { kind, measuredAt: Date.now(), entries, warnings });
+			// Source paths come relative to the working directory: a report without a run may
+			// be asked for from another one.
+			const savedEntries = entries.map((entry) => ({
+				...entry,
+				sourceMap: { ...entry.sourceMap, sources: entry.sourceMap.sources.map((source) => path.resolve(source)) },
+			}));
+			saveCoverage(this.#coverageDataDirectory(), { kind, measuredAt: Date.now(), entries: savedEntries, warnings });
 		}
 		catch (error)
 		{

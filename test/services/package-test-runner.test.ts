@@ -362,6 +362,8 @@ describe('PackageTestRunner', () => {
 			assert.isAtLeast(saved.measuredAt, startedAt);
 			// The bundle of the tests, and the never-run bundle of the file no test imports.
 			assert.lengthOf(saved.entries, 2);
+			// A report may be asked for from another working directory.
+			assert.isTrue(saved.entries.every((entry) => entry.sourceMap.sources.every((source) => path.isAbsolute(source))));
 
 			const report = await runner.reportSavedCoverage(saved);
 			assert.deepEqual(report.files.map((file) => file.file), ['src/math.js', 'src/untested.js']);
@@ -414,6 +416,14 @@ describe('PackageTestRunner', () => {
 			const strict = await new PackageTestRunner(createCoveragePackage({ functions: 70 }))
 				.reportCombinedCoverage(runner.loadSavedCoverage());
 			assert.deepEqual(strict.shortfalls.map((shortfall) => shortfall.metric), ['functions']);
+
+			// With perFile each file of the total is checked too: divide of untested.js never ran.
+			const perFile = await new PackageTestRunner(createCoveragePackage({ functions: 60, perFile: true }))
+				.reportCombinedCoverage(runner.loadSavedCoverage());
+			assert.deepEqual(
+				perFile.shortfalls.map((shortfall) => [shortfall.metric, shortfall.file]),
+				[['functions', 'src/untested.js']],
+			);
 		});
 
 		it('warns when the source changed after the coverage was measured', async () => {
