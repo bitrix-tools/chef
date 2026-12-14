@@ -42,6 +42,16 @@ export const testsStrategy = {
 
 		for (const [metric, threshold] of Object.entries(coverage))
 		{
+			if (metric === 'perFile')
+			{
+				if (typeof threshold !== 'boolean')
+				{
+					return 'Invalid \'tests.coverage.perFile\' value: expected true or false';
+				}
+
+				continue;
+			}
+
 			if (!COVERAGE_METRICS.includes(metric as CoverageMetric))
 			{
 				return `Unknown metric in 'tests.coverage': ${metric}. Use ${COVERAGE_METRICS.join(', ')}`;

@@ -21,6 +21,17 @@ describe('testsStrategy', () => {
 		assert.include(String(testsStrategy.validate({ coverage: { lines: '80' } })), 'tests.coverage.lines');
 	});
 
+	it('accepts perFile', () => {
+		assert.isTrue(testsStrategy.validate({ coverage: { lines: 80, perFile: true } }));
+		assert.isTrue(testsStrategy.validate({ coverage: { lines: 80, perFile: false } }));
+	});
+
+	it('rejects perFile that is not a boolean', () => {
+		const result = testsStrategy.validate({ coverage: { lines: 80, perFile: 'yes' } });
+
+		assert.include(String(result), 'tests.coverage.perFile');
+	});
+
 	it('rejects coverage that is not an object', () => {
 		assert.include(String(testsStrategy.validate({ coverage: 80 })), 'tests.coverage');
 	});

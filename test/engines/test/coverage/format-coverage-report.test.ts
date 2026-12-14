@@ -3,6 +3,7 @@ import { assert } from 'chai';
 
 import {
 	formatCoverageReport,
+	formatShortfall,
 	formatUncoveredRanges,
 } from '../../../../src/modules/engines/test/coverage/format-coverage-report';
 import { sumUpCoverage } from '../../../../src/modules/engines/test/coverage/create-coverage-report';
@@ -11,6 +12,7 @@ import { stripAnsi } from '../../../../src/diagnostics/code-frame';
 import type {
 	CoverageFile,
 	CoverageReport,
+	CoverageShortfall,
 	CoverageThresholds,
 } from '../../../../src/modules/engines/test/coverage/create-coverage-report';
 
@@ -25,14 +27,18 @@ function createFile(file: string, covered: number, uncoveredLines: string = ''):
 	};
 }
 
-function createReport(files: CoverageFile[], thresholds: CoverageThresholds = {}): CoverageReport
+function createReport(
+	files: CoverageFile[],
+	thresholds: CoverageThresholds = {},
+	shortfalls: CoverageShortfall[] = [],
+): CoverageReport
 {
 	return {
 		summary: sumUpCoverage(files),
 		files,
 		outputDirectory: 'coverage',
 		thresholds,
-		shortfalls: [],
+		shortfalls,
 		warnings: [],
 	};
 }
@@ -135,5 +141,92 @@ describe('formatCoverageReport', () => {
 		const header = stripAnsi(formatCoverageReport(createReport([createFile('src/a.ts', 70)]))).split('\n')[1];
 
 		assert.match(header, /^File\s+Lines\s+Branches\s+Functions\s+Statements\s+Uncovered lines$/);
+	});
+});
+
+describe('shortfalls under the coverage table', () => {
+	// The lines after the report path, without colors.
+	function shortfallLines(report: CoverageReport): string[]
+	{
+		const lines = stripAnsi(formatCoverageReport(report)).split('\n');
+
+		return lines.slice(lines.findIndex((line) => line.startsWith('Report:')) + 1);
+	}
+
+	it('names the file and the extension of a shortfall', () => {
+		assert.equal(
+			formatShortfall({ metric: 'lines', actual: 40, expected: 80 }),
+			'Coverage of lines 40% is below the threshold of 80%',
+		);
+		assert.equal(
+			formatShortfall({ metric: 'lines', actual: 0, expected: 80, file: 'src/a.ts' }),
+			'Coverage of lines in src/a.ts 0% is below the threshold of 80%',
+		);
+		assert.equal(
+			formatShortfall({ metric: 'lines', actual: 40, expected: 80, extension: 'ui.popup' }),
+			'Coverage of lines in ui.popup 40% is below the threshold of 80%',
+		);
+	});
+
+	it('lists the files below a threshold with the metrics each lacks, lines first', () => {
+		const files = [createFile('src/a.ts', 0), createFile('src/b.ts', 75), createFile('src/c.ts', 100)];
+		const report = createReport(files, { lines: 80 }, [
+			{ metric: 'functions', actual: 0, expected: 70, file: 'src/a.ts' },
+			{ metric: 'lines', actual: 0, expected: 80, file: 'src/a.ts' },
+			{ metric: 'lines', actual: 75, expected: 80, file: 'src/b.ts' },
+		]);
+
+		assert.deepEqual(shortfallLines(report), [
+			'2 files below the coverage threshold:',
+			'  src/a.ts  lines 0% < 80%, functions 0% < 70%',
+			'  src/b.ts  lines 75% < 80%',
+		]);
+	});
+
+	it('puts the shortfall of the total before the files', () => {
+		const report = createReport([createFile('src/a.ts', 0)], { lines: 80 }, [
+			{ metric: 'lines', actual: 0, expected: 80 },
+			{ metric: 'lines', actual: 0, expected: 80, file: 'src/a.ts' },
+		]);
+
+		assert.deepEqual(shortfallLines(report), [
+			'Coverage of lines 0% is below the threshold of 80%',
+			'1 file below the coverage threshold:',
+			'  src/a.ts  lines 0% < 80%',
+		]);
+	});
+
+	it('lists a few files, then how many more there are', () => {
+		const names = Array.from({ length: 8 }, (_, index) => `src/file-${index}.ts`);
+		const report = createReport(names.map((name) => createFile(name, 0)), { lines: 80 }, names.map((file) => {
+			return { metric: 'lines', actual: 0, expected: 80, file };
+		}));
+		const lines = shortfallLines(report);
+
+		assert.equal(lines[0], '8 files below the coverage threshold:');
+		assert.lengthOf(lines, 7);
+		assert.equal(lines.at(-1), '  … 3 more');
+	});
+
+	it('names the extension in a module report', () => {
+		const files = [createFile('popup/src/popup.ts', 40), createFile('bbcode/parser/src/parser.ts', 0)];
+		const report = createReport(files, {}, [
+			{ metric: 'lines', actual: 40, expected: 80, extension: 'ui.popup' },
+			{ metric: 'lines', actual: 0, expected: 80, extension: 'ui.bbcode.parser' },
+			{
+				metric: 'lines',
+				actual: 0,
+				expected: 80,
+				file: 'bbcode/parser/src/parser.ts',
+				extension: 'ui.bbcode.parser',
+			},
+		]);
+
+		assert.deepEqual(shortfallLines(report), [
+			'Coverage of lines in ui.popup 40% is below the threshold of 80%',
+			'Coverage of lines in ui.bbcode.parser 0% is below the threshold of 80%',
+			'1 file of ui.bbcode.parser below the coverage threshold:',
+			'  bbcode/parser/src/parser.ts  lines 0% < 80%',
+		]);
 	});
 });

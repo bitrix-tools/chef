@@ -29,10 +29,23 @@ export type CoverageFile = {
 // Minimum percent per metric; a metric left out is not checked.
 export type CoverageThresholds = Partial<Record<CoverageMetric, number>>;
 
+// Thresholds as bundle.config sets them: with perFile, each file must meet them too.
+export type CoverageThresholdsConfig = CoverageThresholds & { perFile?: boolean };
+
 export type CoverageShortfall = {
 	metric: CoverageMetric;
 	actual: number;
 	expected: number;
+	// The file below the threshold, as in the report; absent for the total.
+	file?: string;
+	// The extension whose thresholds were not met, in a report of several.
+	extension?: string;
+};
+
+// An extension of a report of several, with the thresholds of its bundle.config.
+export type CoverageExtension = {
+	name: string;
+	thresholds: CoverageThresholdsConfig;
 };
 
 export type CoverageReport = {
@@ -55,7 +68,7 @@ export type CreateCoverageReportOptions = {
 	// source files no test imports, so that they count as uncovered instead of missing.
 	entries: BundleCoverage[];
 	outputDirectory: string;
-	thresholds?: CoverageThresholds;
+	thresholds?: CoverageThresholdsConfig;
 	warnings?: string[];
 };
 
@@ -131,13 +144,15 @@ export async function createCoverageReport(options: CreateCoverageReportOptions)
 		.sort((left, right) => left.file.localeCompare(right.file));
 
 	const summary = sumUpCoverage(files);
+	// The report shows the thresholds of the metrics; perFile is a way to check them.
+	const { perFile, ...thresholds } = options.thresholds ?? {};
 
 	return {
 		summary,
 		files,
 		outputDirectory: options.outputDirectory,
-		thresholds: options.thresholds ?? {},
-		shortfalls: findShortfalls(summary, options.thresholds ?? {}),
+		thresholds,
+		shortfalls: checkCoverageThresholds(files, options.thresholds ?? {}),
 		warnings: options.warnings ?? [],
 	};
 }
@@ -175,6 +190,55 @@ export function findShortfalls(summary: CoverageSummary, thresholds: CoverageThr
 	return COVERAGE_METRICS
 		.filter((metric) => typeof thresholds[metric] === 'number' && summary[metric].pct < thresholds[metric])
 		.map((metric) => ({ metric, actual: summary[metric].pct, expected: thresholds[metric] }));
+}
+
+/**
+ * The shortfalls of files against thresholds: of their total, and with perFile of each
+ * file too, a file no test imports included. Fits any set of files: the report of an
+ * extension, or the files of one extension in a report of several.
+ */
+export function checkCoverageThresholds(files: CoverageFile[], config: CoverageThresholdsConfig): CoverageShortfall[]
+{
+	const { perFile, ...thresholds } = config;
+	const shortfalls = findShortfalls(sumUpCoverage(files), thresholds);
+	if (perFile)
+	{
+		for (const file of files)
+		{
+			const fileShortfalls = findShortfalls(file.summary, thresholds);
+			shortfalls.push(...fileShortfalls.map((shortfall) => ({ ...shortfall, file: file.file })));
+		}
+	}
+
+	return shortfalls;
+}
+
+/**
+ * The shortfalls of a report of several extensions: each extension is checked against its
+ * own thresholds by its own files. A file in no extension and an extension without
+ * thresholds are not checked.
+ */
+export function checkExtensionThresholds(
+	files: CoverageFile[],
+	getExtension: (file: string) => CoverageExtension | null,
+): CoverageShortfall[]
+{
+	const extensions = new Map<string, { extension: CoverageExtension; files: CoverageFile[] }>();
+	for (const file of files)
+	{
+		const extension = getExtension(file.file);
+		if (extension)
+		{
+			const entry = extensions.get(extension.name) ?? { extension, files: [] };
+			entry.files.push(file);
+			extensions.set(extension.name, entry);
+		}
+	}
+
+	return [...extensions.values()].flatMap(({ extension, files: extensionFiles }) => {
+		return checkCoverageThresholds(extensionFiles, extension.thresholds)
+			.map((shortfall) => ({ ...shortfall, extension: extension.name }));
+	});
 }
 
 /**

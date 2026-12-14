@@ -58,6 +58,8 @@ export interface BundleConfig {
 			branches?: number;
 			functions?: number;
 			lines?: number;
+			// Each file must meet the thresholds too, not only the total of the extension.
+			perFile?: boolean;
 		};
 	};
 	rebuild?: string[];

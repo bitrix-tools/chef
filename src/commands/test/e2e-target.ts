@@ -5,13 +5,21 @@ import { getModuleDirectory, getModuleTests, getModuleTestsDirectory } from './m
 import { E2ETestEngine } from '../../modules/engines/test/e2e/e2e-test-engine';
 import { PlaywrightE2EStrategy } from '../../modules/engines/test/e2e/playwright/playwright-e2e-strategy';
 import { Environment } from '../../environment/environment';
-import { createCoverageReport } from '../../modules/engines/test/coverage/create-coverage-report';
+import {
+	checkExtensionThresholds,
+	createCoverageReport,
+} from '../../modules/engines/test/coverage/create-coverage-report';
 import { resolveScriptCoverage } from '../../modules/engines/test/coverage/resolve-script-coverage';
 import { PackageFactoryProvider } from '../../modules/packages/providers/package-factory-provider';
 
 import type { BasePackage } from '../../modules/packages/base-package';
 import type { ScriptCoverage, TestResult } from '../../modules/engines/test/test-types';
-import type { CoverageReport } from '../../modules/engines/test/coverage/create-coverage-report';
+import type {
+	CoverageExtension,
+	CoverageFile,
+	CoverageReport,
+	CoverageShortfall,
+} from '../../modules/engines/test/coverage/create-coverage-report';
 import type { CoverageRoot } from '../../modules/engines/test/coverage/resolve-script-coverage';
 
 const BUNDLE_CONFIG_FILES = ['bundle.config.js', 'bundle.config.ts'];
@@ -116,13 +124,53 @@ async function reportModuleCoverage(moduleName: string, testsDirectory: string, 
 		warnings.push('No page of the tests in Chromium loaded a bundle of the module');
 	}
 
-	return createCoverageReport({
+	const report = await createCoverageReport({
 		title: moduleName,
 		packageRoot: root.directory,
 		entries: bundles,
 		outputDirectory: path.join(testsDirectory, 'test-results', 'coverage'),
 		warnings,
 	});
+
+	return { ...report, shortfalls: checkModuleThresholds(root.directory, report.files) };
+}
+
+/**
+ * A module has no thresholds of its own: each extension of its report is checked against
+ * the thresholds of its bundle.config, and one without thresholds is not checked. The
+ * files are those of a report, relative to the directory of the module's extensions.
+ */
+export function checkModuleThresholds(directory: string, files: CoverageFile[]): CoverageShortfall[]
+{
+	const packageFactory = PackageFactoryProvider.create();
+	const extensionByDirectory = new Map<string, CoverageExtension | null>();
+
+	// The extension a file lies in: the closest directory with a bundle config.
+	const findExtension = (fileDirectory: string): CoverageExtension | null => {
+		if (!extensionByDirectory.has(fileDirectory))
+		{
+			const parent = path.dirname(fileDirectory);
+			let extension: CoverageExtension | null = null;
+			if (BUNDLE_CONFIG_FILES.some((name) => fs.existsSync(path.join(fileDirectory, name))))
+			{
+				const extensionPackage = packageFactory.create({ path: fileDirectory });
+				extension = {
+					name: extensionPackage.getName(),
+					thresholds: extensionPackage.getBundleConfig().get('tests')?.coverage ?? {},
+				};
+			}
+			else if (parent !== fileDirectory && !path.relative(directory, parent).startsWith('..'))
+			{
+				extension = findExtension(parent);
+			}
+
+			extensionByDirectory.set(fileDirectory, extension);
+		}
+
+		return extensionByDirectory.get(fileDirectory);
+	};
+
+	return checkExtensionThresholds(files, (file) => findExtension(path.dirname(path.join(directory, file))));
 }
 
 /**

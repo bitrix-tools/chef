@@ -2,18 +2,28 @@ import { describe, it } from 'mocha';
 import { assert } from 'chai';
 
 import {
+	checkCoverageThresholds,
+	checkExtensionThresholds,
 	findShortfalls,
 	formatUncoveredLines,
 	isOwnSource,
 } from '../../../../src/modules/engines/test/coverage/create-coverage-report';
 
-import type { CoverageSummary } from '../../../../src/modules/engines/test/coverage/create-coverage-report';
+import type {
+	CoverageFile,
+	CoverageSummary,
+} from '../../../../src/modules/engines/test/coverage/create-coverage-report';
 
 function createSummary(pct: number): CoverageSummary
 {
 	const counter = { covered: pct, total: 100, pct };
 
 	return { statements: counter, branches: counter, functions: counter, lines: counter };
+}
+
+function createFile(file: string, pct: number): CoverageFile
+{
+	return { file, summary: createSummary(pct), uncoveredLines: '' };
 }
 
 describe('isOwnSource', () => {
@@ -69,5 +79,57 @@ describe('findShortfalls', () => {
 
 	it('checks only the metrics with a threshold', () => {
 		assert.deepEqual(findShortfalls(createSummary(10), {}), []);
+	});
+});
+
+describe('checkCoverageThresholds', () => {
+	const files = [createFile('src/a.ts', 100), createFile('src/b.ts', 90), createFile('src/untested.ts', 0)];
+
+	it('checks the total of the files only, by default', () => {
+		assert.deepEqual(checkCoverageThresholds(files, { lines: 60 }), []);
+	});
+
+	it('with perFile, checks each file as well', () => {
+		const shortfalls = checkCoverageThresholds(files, { lines: 60, branches: 95, perFile: true });
+
+		assert.deepEqual(shortfalls, [
+			{ metric: 'branches', actual: 63.33, expected: 95 },
+			{ metric: 'branches', actual: 90, expected: 95, file: 'src/b.ts' },
+			{ metric: 'branches', actual: 0, expected: 95, file: 'src/untested.ts' },
+			{ metric: 'lines', actual: 0, expected: 60, file: 'src/untested.ts' },
+		]);
+	});
+
+	it('checks nothing without thresholds, perFile or not', () => {
+		assert.deepEqual(checkCoverageThresholds(files, { perFile: true }), []);
+	});
+});
+
+describe('checkExtensionThresholds', () => {
+	const files = [
+		createFile('bbcode/parser/src/parser.ts', 90),
+		createFile('bbcode/parser/src/untested.ts', 0),
+		createFile('popup/src/popup.ts', 40),
+		createFile('loose.js', 0),
+	];
+	const extensions = {
+		'bbcode/parser/': { name: 'ui.bbcode.parser', thresholds: { lines: 80, perFile: true } },
+		'popup/': { name: 'ui.popup', thresholds: {} },
+	};
+	const getExtension = (file: string) => {
+		return Object.entries(extensions).find(([directory]) => file.startsWith(directory))?.[1] ?? null;
+	};
+
+	it('checks each extension against its own thresholds, naming it', () => {
+		assert.deepEqual(checkExtensionThresholds(files, getExtension), [
+			{ metric: 'lines', actual: 45, expected: 80, extension: 'ui.bbcode.parser' },
+			{
+				metric: 'lines',
+				actual: 0,
+				expected: 80,
+				file: 'bbcode/parser/src/untested.ts',
+				extension: 'ui.bbcode.parser',
+			},
+		]);
 	});
 });

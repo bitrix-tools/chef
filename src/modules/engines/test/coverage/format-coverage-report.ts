@@ -24,6 +24,8 @@ const COLUMNS: Array<{ metric: CoverageMetric; title: string }> = [
 ];
 
 const MAX_UNCOVERED_LINES_WIDTH = 30;
+// Files below a threshold listed by name; past them, only how many more there are.
+const MAX_SHORT_FILES = 5;
 const INDENT = '  ';
 
 function colorize(text: string, pct: number): string
@@ -197,7 +199,66 @@ function formatThresholds(report: CoverageReport): string[] | null
 
 export function formatShortfall(shortfall: CoverageShortfall): string
 {
-	return `Coverage of ${shortfall.metric} ${shortfall.actual}% is below the threshold of ${shortfall.expected}%`;
+	const subject = shortfall.file ?? shortfall.extension;
+	const metric = subject ? `${shortfall.metric} in ${subject}` : shortfall.metric;
+
+	return `Coverage of ${metric} ${shortfall.actual}% is below the threshold of ${shortfall.expected}%`;
+}
+
+/**
+ * Shortfalls under the table: those of a total one per line, the files below a threshold
+ * listed after them, each with the metrics it lacks; past a few files, only how many
+ * more there are. In a module report, extension by extension.
+ */
+function formatShortfalls(shortfalls: CoverageShortfall[]): string[]
+{
+	const extensions = new Map<string, CoverageShortfall[]>();
+	for (const shortfall of shortfalls)
+	{
+		const extension = shortfall.extension ?? '';
+		extensions.set(extension, [...(extensions.get(extension) ?? []), shortfall]);
+	}
+
+	const lines: string[] = [];
+	for (const [extension, extensionShortfalls] of extensions)
+	{
+		const files = new Map<string, CoverageShortfall[]>();
+		for (const shortfall of extensionShortfalls)
+		{
+			if (shortfall.file === undefined)
+			{
+				lines.push(chalk.red(formatShortfall(shortfall)));
+				continue;
+			}
+
+			files.set(shortfall.file, [...(files.get(shortfall.file) ?? []), shortfall]);
+		}
+
+		if (files.size === 0)
+		{
+			continue;
+		}
+
+		const count = files.size === 1 ? '1 file' : `${files.size} files`;
+		const owner = extension === '' ? '' : ` of ${extension}`;
+		lines.push(chalk.red(`${count}${owner} below the coverage threshold:`));
+
+		const rows = [...files].slice(0, MAX_SHORT_FILES).map(([file, fileShortfalls]) => [
+			formatFileName(file, INDENT),
+			COLUMNS
+				.flatMap(({ metric }) => fileShortfalls.filter((shortfall) => shortfall.metric === metric))
+				.map(({ metric, actual, expected }) => `${metric} ${actual}% < ${expected}%`)
+				.join(', '),
+		]);
+		lines.push(...table(rows, { stringLength: (text: string) => stripAnsi(text).length }).split('\n'));
+
+		if (files.size > MAX_SHORT_FILES)
+		{
+			lines.push(chalk.gray(`${INDENT}… ${files.size - MAX_SHORT_FILES} more`));
+		}
+	}
+
+	return lines;
 }
 
 /**
@@ -251,10 +312,7 @@ export function formatCoverageReport(report: CoverageReport): string
 		lines.push(chalk.yellow(warning));
 	}
 
-	for (const shortfall of report.shortfalls)
-	{
-		lines.push(chalk.red(formatShortfall(shortfall)));
-	}
+	lines.push(...formatShortfalls(report.shortfalls));
 
 	return lines.join('\n');
 }

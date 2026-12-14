@@ -221,7 +221,7 @@ describe('PackageTestRunner', () => {
 			fs.rmSync(tempDir, { recursive: true, force: true });
 		});
 
-		function createCoveragePackage(thresholds?: Record<string, number>)
+		function createCoveragePackage(thresholds?: Record<string, number | boolean>)
 		{
 			return {
 				...createMockPackage({ name: 'ui.calc', packagePath: packageRoot }),
@@ -283,6 +283,18 @@ describe('PackageTestRunner', () => {
 			assert.deepEqual(report.shortfalls.map((shortfall) => shortfall.metric), ['functions']);
 			assert.equal(report.shortfalls[0].expected, 50);
 			assert.isBelow(report.shortfalls[0].actual, 50);
+		});
+
+		it('with perFile, reports the files below the thresholds, a file no test imports included', async () => {
+			const coverage = await collectCoverage(packageRoot, [path.join(packageRoot, 'tests', 'unit', 'math.test.js')]);
+			const runner = new PackageTestRunner(createCoveragePackage({ functions: 50, perFile: true }));
+			const report = await runner.reportUnitTestCoverage(coverage);
+
+			assert.deepEqual(
+				report.shortfalls.map(({ metric, file }) => `${metric} ${file ?? 'total'}`),
+				['functions total', 'functions src/untested.js'],
+			);
+			assert.deepEqual(report.thresholds, { functions: 50 });
 		});
 
 		// The built bundle of the extension in dist/, with its source map next to it, as the
