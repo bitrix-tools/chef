@@ -175,9 +175,12 @@ export class PlaywrightE2EStrategy extends E2ETestStrategy
 			};
 		}
 
-		if (!playwrightConfig)
+		const testsDirectoryFilter = playwrightConfig
+			? null
+			: PlaywrightE2EStrategy.#testsDirectoryFilter(options.testsDirectory, options.projectRoot);
+		if (testsDirectoryFilter)
 		{
-			baseArgs.push(options.testsDirectory);
+			baseArgs.push(testsDirectoryFilter);
 		}
 
 		if (!playwrightConfig?.outputDir)
@@ -373,6 +376,29 @@ export class PlaywrightE2EStrategy extends E2ETestStrategy
 		}
 
 		return retry;
+	}
+
+	// Without a config Playwright looks for tests in its working directory, the project root,
+	// and a positional argument narrows them to the tests directory. Positional arguments are
+	// regular expressions, so a Windows path taken as is matches nothing: its backslashes read
+	// as escapes. The filter takes the directory relative to the project root, with either
+	// separator; null when the tests directory is the project root itself.
+	static #testsDirectoryFilter(testsDirectory: string, projectRoot: string): string | null
+	{
+		const relative = path.relative(projectRoot, testsDirectory);
+		if (relative === '')
+		{
+			return null;
+		}
+
+		const insideProject = !relative.startsWith('..') && !path.isAbsolute(relative);
+		const directory = normalizePath(insideProject ? relative : testsDirectory)
+			.split('/')
+			.filter(Boolean)
+			.map((segment) => escapeRegExp(segment))
+			.join('[\\\\/]');
+
+		return `/(?:^|[\\\\/])${directory}[\\\\/]/`;
 	}
 
 	// Positional arguments are regular expressions matched against absolute file paths
