@@ -87,7 +87,7 @@
     "fast-glob": "^3.3.3",
     "flow-remove-types": "^2.346.0",
     "log-symbols": "^7.0.1",
-    "magic-string": "^1.4.5",
+    "magic-string": "~1.4.5",
     "monocart-coverage-reports": "^3.3.1",
     "oxc-parser": "^0.162.0",
     "oxlint": "1.97.0",
