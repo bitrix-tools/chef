@@ -531,7 +531,7 @@ The common ones are listed in `chef test e2e --help`, but that list is not exhau
 
 Options are passed with every reporter (`default`, `json`, `teamcity`) and for `chef test module`. This applies to e2e tests — unit tests have no separate runner process to pass options to: `chef test unit` says so explicitly, and without a subcommand (`chef test vendor.my-extension`) the options apply to the e2e part of the run.
 
-chef keeps the options that drive chef itself: `--watch`, `--path`, `--console`, `--list`, `--coverage`, `--reporter`, `--cdp-port`, plus `--headed`, `--debug`, `--grep` and `--project`, which chef translates into runner arguments of its own. Everything else belongs to Playwright.
+chef keeps the options that drive chef itself: `--watch`, `--path`, `--console`, `--list`, `--coverage`, `--video`, `--reporter`, `--cdp-port`, plus `--headed`, `--debug`, `--grep` and `--project`, which chef translates into runner arguments of its own. Everything else belongs to Playwright.
 
 A typo in an option name is caught by the runner, usually with a suggestion:
 
@@ -541,6 +541,29 @@ error: unknown option '--headles'
 ```
 
 Forwarded arguments are appended last, so on a conflict yours win over what chef set.
+
+### Recording videos
+
+The Playwright CLI has no video option, so the chef option `--video` turns video on. There is no need to edit `playwright.config.ts` for it:
+
+```bash
+# Videos of failed tests
+chef test e2e vendor.my-extension --video
+
+# A video of every test
+chef test e2e vendor.my-extension --video on
+
+# No videos, even when the config records them
+chef test e2e vendor.my-extension --video off
+```
+
+The value is a Playwright video mode: `off`, `on`, `retain-on-failure`, `on-first-retry`, `on-all-retries`, `retain-on-first-failure`, `retain-on-failure-and-retries`. Without a value `--video` means `retain-on-failure`: only the videos of failed tests are kept. chef rejects an unknown mode before running the tests, and with `--reporter json` returns the error `CF2001`. Put `--video` without a value after the extension names, or give the mode with `=` (`--video=on`). Otherwise the next argument becomes the mode: chef rejects `--video vendor.my-extension` as an unknown mode.
+
+The mode overrides `video` in the `use` of the config and in the `use` of every project. When the config sets video as an object, its size and other settings are kept. For the run chef puts a config of its own, `.playwright-video-*.config.ts`, next to the project's config: it imports the project's config and sets the mode. chef deletes the file after the run, Ctrl+C included. A config given with `--config` is handled the same way.
+
+Playwright saves a video as `video.webm` in the test's folder inside `test-results`. chef prints the paths to the videos of failed tests in the summary, next to screenshots and traces. With `--reporter json` the paths are in the `attachments` of the test's result in each browser, and with `--video on` passed tests have them too. The `--reporter teamcity` output has no video paths.
+
+`--video` applies to `chef test e2e`, `chef test module` and the e2e part of `chef test` without a subcommand. `chef test unit --video` fails: chef runs unit tests itself, without the Playwright runner. With `--list` no test runs, so the option has no effect.
 
 ### Calling Playwright directly
 

@@ -533,7 +533,7 @@ chef test e2e vendor.my-extension --trace=on
 
 Опции передаются при любом репортере (`default`, `json`, `teamcity`) и для `chef test module`. Работает для e2e — у unit-тестов нет отдельного процесса раннера, им передавать опции некуда: `chef test unit` скажет об этом явно, а без подкоманды (`chef test vendor.my-extension`) опции применятся к e2e-части прогона.
 
-За chef остаются опции, которые управляют им самим: `--watch`, `--path`, `--console`, `--list`, `--coverage`, `--reporter`, `--cdp-port`, а также `--headed`, `--debug`, `--grep` и `--project` — их chef переводит в аргументы Playwright сам. Всё прочее — Playwright.
+За chef остаются опции, которые управляют им самим: `--watch`, `--path`, `--console`, `--list`, `--coverage`, `--video`, `--reporter`, `--cdp-port`, а также `--headed`, `--debug`, `--grep` и `--project` — их chef переводит в аргументы Playwright сам. Всё прочее — Playwright.
 
 Опечатку в имени опции поймает раннер, обычно с подсказкой:
 
@@ -543,6 +543,29 @@ error: unknown option '--headles'
 ```
 
 Аргументы дописываются последними, поэтому при совпадении побеждают они, а не то, что подставил chef.
+
+### Запись видео
+
+У CLI Playwright нет опции для видео, поэтому его включает опция chef `--video`. Править `playwright.config.ts` для этого не нужно:
+
+```bash
+# Видео упавших тестов
+chef test e2e vendor.my-extension --video
+
+# Видео каждого теста
+chef test e2e vendor.my-extension --video on
+
+# Без видео, даже если его пишет конфиг
+chef test e2e vendor.my-extension --video off
+```
+
+Значение — режим видео Playwright: `off`, `on`, `retain-on-failure`, `on-first-retry`, `on-all-retries`, `retain-on-first-failure`, `retain-on-failure-and-retries`. Без значения `--video` означает `retain-on-failure`: остаются ролики только упавших тестов. Неизвестный режим chef отклоняет до запуска тестов, а с `--reporter json` возвращает ошибку `CF2001`. Опцию без значения ставьте после имён расширений или пишите режим через `=` (`--video=on`). Иначе следующий аргумент станет режимом: `--video vendor.my-extension` chef отклонит как неизвестный режим.
+
+Режим перекрывает `video` из `use` конфига и из `use` каждого проекта. Если видео в конфиге задано объектом, размер и другие его настройки сохраняются. На время прогона chef кладёт рядом с конфигом проекта свой конфиг `.playwright-video-*.config.ts`: он импортирует конфиг проекта и проставляет режим. После прогона chef удаляет этот файл, в том числе при остановке по Ctrl+C. Конфиг из `--config` учитывается так же.
+
+Playwright сохраняет ролик как `video.webm` в папке теста внутри `test-results`. Пути к роликам упавших тестов chef печатает в сводке вместе со скриншотами и trace. С `--reporter json` пути лежат в `attachments` результата теста в каждом браузере, а при `--video on` они есть и у прошедших тестов. В выводе `--reporter teamcity` путей к роликам нет.
+
+`--video` действует на `chef test e2e`, `chef test module` и на e2e-часть `chef test` без подкоманды. `chef test unit --video` завершается ошибкой: unit-тесты chef запускает сам, без раннера Playwright. С `--list` тесты не запускаются, поэтому опция ни на что не влияет.
 
 ### Прямой вызов Playwright
 

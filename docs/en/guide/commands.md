@@ -61,6 +61,7 @@ chef test module [modules...] [options]    # module-level scenario tests
 | `--project <names>` | Run in specific browsers (chromium, firefox, webkit); for e2e, Playwright project names |
 | `--console` | Print captured browser console output (hidden by default) |
 | `--coverage` | Measure [code coverage](/en/guide/testing#code-coverage) of the extension by tests (in Chromium) |
+| `--video [mode]` | E2E only — [record videos](/en/guide/testing#recording-videos) in a Playwright video mode; without a value — `retain-on-failure` |
 
 ```bash
 chef test main.core ui.buttons                    # All tests
@@ -76,6 +77,7 @@ chef test main.core --project chromium firefox    # Specific browsers
 chef test main.core --console                     # With browser console output
 chef test unit main.core --coverage               # Code coverage by unit tests
 chef test e2e ui.buttons --coverage               # Code coverage by e2e tests
+chef test e2e ui.buttons --video                  # Videos of failed e2e tests
 chef test module crm                              # Scenario tests for the crm module
 chef test module                                  # Module of the current directory
 ```
