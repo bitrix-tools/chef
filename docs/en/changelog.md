@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.8.0 <Badge type="tip" text="12/15/2026" />
+
+Videos of e2e tests on request. `chef test e2e --video` keeps the videos of failed tests, and `--video <mode>` takes any Playwright video mode: `on` records every test, `off` records none even when the config does. There is no need to edit `playwright.config.ts`: the mode overrides `video` in the `use` of the config and of every project, and keeps the video size set in the config. The option works with `chef test e2e`, `chef test module` and the e2e part of `chef test`. The paths to the videos of failed tests are printed in the summary, and with `--reporter json` they are in `attachments`.
+
 ## v2.7.0 <Badge type="tip" text="12/14/2026" />
 
 Code coverage. `chef test --coverage` shows how much of an extension's source the tests run. The flag also works with `chef test unit`, `chef test e2e` and `chef test module`. Coverage is measured in Chromium and needs no change to the tests: for e2e tests chef turns it on in the pages they open and maps it to the source through the bundle's source map.
