@@ -13,6 +13,7 @@ import { createBrokenFileTokens } from '../../broken-file-tokens';
 import { normalizePath } from '../../../../../utils/path/normalize';
 import { escapeRegExp } from '../../../../../utils/escape-reg-exp';
 import { quoteWindowsArgument } from '../../../../../utils/quote-windows-argument';
+import { createVideoConfig } from './video-config';
 
 import type {
 	E2ETestOptions,
@@ -68,6 +69,24 @@ export class PlaywrightE2EStrategy extends E2ETestStrategy
 	}
 
 	async run(options: E2ETestOptions): Promise<TestResult>
+	{
+		if (!options.video || options.listOnly || !options.hasTests)
+		{
+			return this.#runMeasuringCoverage(options);
+		}
+
+		const videoConfig = createVideoConfig(options.video, options.projectRoot, options.runnerArgs ?? []);
+		try
+		{
+			return await this.#runMeasuringCoverage({ ...options, runnerArgs: videoConfig.runnerArgs });
+		}
+		finally
+		{
+			videoConfig.remove();
+		}
+	}
+
+	async #runMeasuringCoverage(options: E2ETestOptions): Promise<TestResult>
 	{
 		if (!options.coveragePaths || options.listOnly || !options.hasTests)
 		{

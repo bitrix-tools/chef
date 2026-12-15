@@ -1,5 +1,5 @@
 import chalk from 'chalk';
-import { Command, InvalidArgumentError } from 'commander';
+import { Command, InvalidArgumentError, Option } from 'commander';
 import { SequentialQueue } from '../../utils/sequential-queue';
 
 import { preparePath } from '../../utils/cli/prepare-path';
@@ -26,6 +26,8 @@ import { printSummary, printTaskErrors } from '../../shared/print-summary';
 import { isValidConsoleValue, consoleTargetValues } from './console-target';
 import { createWatchIgnoredMatcher } from './watch-ignored';
 import { formatCoverageReport } from '../../modules/engines/test/coverage/format-coverage-report';
+import { DEFAULT_VIDEO_MODE, VIDEO_MODES } from '../../modules/engines/test/e2e/playwright/video-config';
+import { findVideoOptionError } from './video-option';
 
 function parseConsoleOption(value: string): string
 {
@@ -319,6 +321,7 @@ function toJsonTestOptions(args: Record<string, any>): TestOptions
 		listOnly: args.list,
 		runnerArgs: args.runnerArgs,
 		coverage: args.coverage,
+		video: args.video,
 	};
 }
 
@@ -341,6 +344,21 @@ async function denyJsonOption(message: string): Promise<never>
 		},
 	});
 	process.exit(2);
+}
+
+/**
+ * A rejected option: a JSON result with --reporter json, a line of text otherwise.
+ */
+async function rejectOption(message: string, args: Record<string, any>): Promise<never>
+{
+	if (args.reporter === 'json')
+	{
+		await denyJsonOption(message);
+	}
+
+	console.log('');
+	console.log(chalk.yellow(message));
+	process.exit(1);
 }
 
 /**
@@ -380,6 +398,13 @@ async function runTestsJson({ extensions, args, type }: RunTestsOptions): Promis
 
 function runTests({ extensions, args, type }: RunTestsOptions): void
 {
+	const videoError = findVideoOptionError(args.video, type);
+	if (videoError)
+	{
+		void rejectOption(videoError, args);
+		return;
+	}
+
 	if (reportUnquotedGrep(extensions, args))
 	{
 		process.exit(1);
@@ -593,6 +618,8 @@ const commonOptions = (cmd: Command, forwardsToRunner = true) => cmd
 	.option('--cdp-port <port>', 'Launch browser with Chrome DevTools Protocol on this port', parseInt)
 	.option('--list', 'List the tests that would run, without running them')
 	.option('--coverage', 'Measure code coverage of the source by the tests (Chromium)')
+	.addOption(new Option('--video [mode]', `Record videos of e2e tests in a Playwright video mode: ${VIDEO_MODES.join(', ')}. A bare --video keeps the videos of failed tests`)
+		.preset(DEFAULT_VIDEO_MODE))
 	.addHelpText('after', forwardsToRunner ? PLAYWRIGHT_HELP : '');
 
 function resolveModules(rawModules: string[]): { modules: string[]; file?: string }
@@ -658,6 +685,12 @@ function runModuleTestsTeamcity(modules: string[], args: Record<string, any>): v
 
 async function runModuleTests(rawModules: string[], args: Record<string, any>): Promise<void>
 {
+	const videoError = findVideoOptionError(args.video);
+	if (videoError)
+	{
+		await rejectOption(videoError, args);
+	}
+
 	// JSON must always emit parseable output, so resolve modules here (without the
 	// text-printing / exit that resolveModules does) and let the JSON layer report an
 	// unresolved target as a valid result.

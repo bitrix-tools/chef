@@ -35,6 +35,7 @@ import type {
 } from './types';
 import type { CoverageReport } from '../../modules/engines/test/coverage/create-coverage-report';
 import type { ReportCoverageOptions } from '../../modules/services/package-test-runner';
+import type { VideoMode } from '@playwright/test';
 
 export type TestKind = 'unit' | 'e2e' | 'all';
 
@@ -51,6 +52,8 @@ export type TestOptions = JsonInputOptions & TargetSelector & {
 	runnerArgs?: string[],
 	// Measure coverage of the extension source by unit tests (--coverage).
 	coverage?: boolean,
+	// Record videos of e2e tests in this Playwright video mode (--video).
+	video?: VideoMode,
 };
 
 export type TestStatus = 'passed' | 'failed' | 'skipped' | 'listed';
@@ -468,6 +471,7 @@ async function runE2E(
 		listOnly: options.listOnly,
 		runnerArgs: options.runnerArgs,
 		coverage: options.coverage,
+		video: options.video,
 	});
 	merger.absorb(result);
 	const durationMs = Date.now() - runStart;

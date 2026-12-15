@@ -389,4 +389,77 @@ describe('PlaywrightE2EStrategy error surfacing', function () {
 			assert.isUndefined(result.scriptCoverage);
 		});
 	});
+
+	describe('video', () => {
+		// The spec prints the video setting Playwright gives the test: no page is opened, so
+		// no browser is launched.
+		function writeVideoSpec(directory: string): void
+		{
+			fs.mkdirSync(directory, { recursive: true });
+			fs.writeFileSync(
+				path.join(directory, 'video.spec.ts'),
+				"import { test } from '@playwright/test';\n"
+				+ "test('video', async ({ video }) => { console.log('VIDEO ' + JSON.stringify(video)); });\n",
+			);
+		}
+
+		async function runVideo(extra: Partial<E2ETestOptions>): Promise<unknown>
+		{
+			const result = await new PlaywrightE2EStrategy().run({ ...options(), captureNodeOutput: true, ...extra });
+			assert.deepEqual(result.errors.map((error) => error.message), []);
+			assert.lengthOf(result.report.filter((token) => token.id === 'TEST_PASSED'), 1);
+
+			const message = (result.nodeOutput ?? [])
+				.flatMap((section) => section.messages)
+				.find((line) => line.startsWith('VIDEO '));
+
+			return JSON.parse(message.slice('VIDEO '.length));
+		}
+
+		function listVideoConfigs(directory: string): string[]
+		{
+			return fs.readdirSync(directory).filter((name) => name.startsWith('.playwright-video-'));
+		}
+
+		it('overrides the video of the config and of its projects', async () => {
+			fs.writeFileSync(
+				path.join(tmpDir, 'playwright.config.ts'),
+				"export default { testDir: './tests', use: { video: 'off' }, "
+				+ "projects: [{ name: 'chromium', use: { defaultBrowserType: 'chromium', video: 'on-first-retry' } }] };",
+			);
+			writeVideoSpec(testsDir);
+
+			assert.equal(await runVideo({ project: 'chromium' }), 'on-first-retry', 'without a mode the config decides');
+			assert.equal(await runVideo({ project: 'chromium', video: 'retain-on-failure' }), 'retain-on-failure');
+			assert.isEmpty(listVideoConfigs(tmpDir), 'the video config is deleted after the run');
+		});
+
+		it("takes the project's --config and keeps the other settings of its video", async () => {
+			// The config lies in a subdirectory and points to the specs relative to itself.
+			const configDirectory = path.join(tmpDir, 'e2e-config');
+			fs.mkdirSync(configDirectory);
+			fs.writeFileSync(
+				path.join(configDirectory, 'custom.config.ts'),
+				"export default { testDir: '../tests', projects: [{ name: 'chromium', "
+				+ "use: { defaultBrowserType: 'chromium', video: { mode: 'off', size: { width: 320, height: 240 } } } }] };",
+			);
+			writeVideoSpec(testsDir);
+
+			const video = await runVideo({
+				project: 'chromium',
+				runnerArgs: ['--config', 'e2e-config/custom.config.ts'],
+				video: 'on',
+			});
+
+			assert.deepEqual(video, { mode: 'on', size: { width: 320, height: 240 } });
+			assert.isEmpty(listVideoConfigs(configDirectory));
+		});
+
+		it('sets the video without a Playwright config', async () => {
+			writeVideoSpec(testsDir);
+
+			assert.equal(await runVideo({ video: 'on' }), 'on');
+			assert.isEmpty(listVideoConfigs(tmpDir));
+		});
+	});
 });

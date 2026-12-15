@@ -1,3 +1,5 @@
+import type { VideoMode } from '@playwright/test';
+
 export type BrowserType = 'chromium' | 'firefox' | 'webkit';
 
 export type TestAttachment = {
@@ -140,6 +142,8 @@ export type E2ETestOptions = {
 	// Collect code coverage of the scripts served under these URL path prefixes
 	// (--coverage). Chromium only.
 	coveragePaths?: string[];
+	// Record videos of the tests in this Playwright video mode (--video).
+	video?: VideoMode;
 	onToken?: (token: TestToken, browser?: string) => void;
 	onStatus?: (status: string) => void;
 	onBegin?: (info: { totalTests: number; browserCount: number; browsers?: string[] }) => void;

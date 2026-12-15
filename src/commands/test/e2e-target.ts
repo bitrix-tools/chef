@@ -197,6 +197,7 @@ export async function runE2eForTarget(target: E2eTarget, args: Record<string, an
 		listOnly: args.listOnly,
 		runnerArgs: args.runnerArgs,
 		coveragePaths: args.coverage ? target.coveragePaths() : undefined,
+		video: args.video,
 		onToken: args.onToken,
 		onStatus: args.onStatus,
 		onBegin: args.onBegin,

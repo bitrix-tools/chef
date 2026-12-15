@@ -25,6 +25,13 @@ describe('routeRunnerArgs', () => {
 		assert.deepEqual(runnerArgs, []);
 	});
 
+	it('keeps --video and its mode with chef', () => {
+		const { chefArgs, runnerArgs } = routeRunnerArgs(['e2e', 'main.core', '--video', 'on', '--workers', '1']);
+
+		assert.deepEqual(chefArgs, ['e2e', 'main.core', '--video', 'on']);
+		assert.deepEqual(runnerArgs, ['--workers', '1']);
+	});
+
 	it('routes a Playwright flag to the runner', () => {
 		const { chefArgs, runnerArgs } = routeRunnerArgs(['e2e', 'main.core', '--update-snapshots']);
 
