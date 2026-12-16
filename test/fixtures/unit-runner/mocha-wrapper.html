@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<!-- The unit-test runner page of a Bitrix install (ui/dev/public/cli/mocha-wrapper.php) without its PHP part. -->
+<html lang="en">
+<head>
+	<script src="./vendor/mocha.js"></script>
+	<script type="module">
+		import { config, assert, expect } from './vendor/chai.js';
+		window.assert = assert;
+		window.expect = expect;
+		config.showDiff = true;
+	</script>
+	<script>
+		const {
+			EVENT_RUN_BEGIN,
+			EVENT_RUN_END,
+			EVENT_SUITE_BEGIN,
+			EVENT_SUITE_END,
+			EVENT_TEST_FAIL,
+			EVENT_TEST_PASS,
+			EVENT_TEST_PENDING,
+		} = Mocha.Runner.constants;
+
+		class ProxyReporter extends Mocha.reporters.Base
+		{
+			constructor(runner)
+			{
+				super(runner);
+
+				const send = window.__chefSendToken
+					? (token) => window.__chefSendToken(JSON.stringify(token))
+					: (token) => console.log('unit_report_token', JSON.stringify(token));
+
+				runner.on(EVENT_RUN_BEGIN, () => {
+					send({ id: 'TESTS_START' });
+				});
+
+				runner.on(EVENT_RUN_END, () => {
+					send({ id: 'TESTS_END' });
+				});
+
+				runner.on(EVENT_SUITE_BEGIN, (suite) => {
+					send({
+						id: 'SUITE_START',
+						title: suite.title,
+						root: suite.root,
+					});
+				});
+
+				runner.on(EVENT_SUITE_END, (suite) => {
+					send({
+						id: 'SUITE_END',
+						title: suite.title,
+						root: suite.root,
+					});
+				});
+
+				runner.on(EVENT_TEST_PENDING, (test) => {
+					send({
+						id: 'TEST_PENDING',
+						title: test.title,
+					});
+				});
+
+				runner.on(EVENT_TEST_PASS, (test) => {
+					send({
+						id: 'TEST_PASSED',
+						title: test.title,
+						duration: test.duration,
+						speed: test.speed,
+					});
+				});
+
+				runner.on(EVENT_TEST_FAIL, (test) => {
+					send({
+						id: 'TEST_FAILED',
+						title: test.title,
+						duration: test.duration,
+						error: {
+							message: test.err.message || String(test.err),
+							stack: test.err.stack || '',
+						},
+						showDiff: test.err.showDiff || false,
+						actual: test.err.actual,
+						expected: test.err.expected,
+					});
+				});
+			}
+		}
+
+		// A top-level `class` is a lexical binding, not a property of `window`. chef reads
+		// the reporter as a free variable inside page.evaluate: Chromium (CDP) resolves it
+		// against page-level lexical scope, but Firefox (Juggler) only resolves globalThis
+		// — so without this the free variable is undefined there and mocha.setup throws
+		// "ProxyReporter is not defined". Expose it on window so every engine can find it.
+		window.ProxyReporter = ProxyReporter;
+	</script>
+	<title>Unit tests wrapper</title>
+</head>
+<body>
+
+<div id="mocha"></div>
+
+</body>
+</html>
