@@ -15,6 +15,7 @@ import { signalReady, waitForDebugger } from './debug-signal';
 import { normalizePath } from '../../../../../utils/path/normalize';
 import { escapeRegExp } from '../../../../../utils/escape-reg-exp';
 import { TEST_FILE_LOADER, TEST_FILE_LOADER_SCRIPT } from './test-file-loader';
+import { SAFE_REPORTER, SAFE_REPORTER_SCRIPT } from './safe-reporter';
 import { createBrokenFileTokens } from '../../broken-file-tokens';
 
 import type { SourceMap } from 'rollup';
@@ -571,12 +572,14 @@ export class PlaywrightUnitStrategy extends UnitTestStrategy
 				);
 			}
 
-			await page.evaluate(({ grep, timeout }) => {
+			await page.addScriptTag({ content: SAFE_REPORTER_SCRIPT });
+
+			await page.evaluate(({ grep, timeout, safeReporter }) => {
 				// @ts-ignore
 				globalThis.mocha.setup({
 					ui: 'bdd',
-					// @ts-ignore
-					reporter: ProxyReporter,
+					// @ts-ignore — ProxyReporter is provided by the test page
+					reporter: globalThis[safeReporter](ProxyReporter),
 					checkLeaks: true,
 					globals: [
 						// Vue 3 creates these globals when first mounted
@@ -588,7 +591,7 @@ export class PlaywrightUnitStrategy extends UnitTestStrategy
 					color: true,
 					...(grep ? { grep } : {}),
 				});
-			}, { grep, timeout });
+			}, { grep, timeout, safeReporter: SAFE_REPORTER });
 
 			onStatus('running');
 
