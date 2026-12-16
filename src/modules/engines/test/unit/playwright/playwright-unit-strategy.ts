@@ -55,6 +55,14 @@ export class PlaywrightUnitStrategy extends UnitTestStrategy
 {
 	static #bundleCache = new Map<string, Promise<TestBundle>>();
 
+	// How long a run may go without reporting a result before it is taken as stalled. Results
+	// come at least once per test, and Mocha fails a test after 10 s by default, so a long
+	// silence means the page stopped running tests (an exception inside Mocha or in the
+	// page's reporter) rather than a slow test: 5 min is 30 times the default and leaves
+	// room for tests that raise their own timeout, while still ending the run well within
+	// the time limits CI jobs and shared queues put on a command.
+	static stallTimeout = 5 * 60 * 1000;
+
 	// Run-level errors carry their full diagnostic in the message. Their JS stack would
 	// point at this file — where the ChefError is constructed — which is meaningless to
 	// the user and makes the reporter's code-frame highlight chef's own source. Drop it.
@@ -282,6 +290,54 @@ export class PlaywrightUnitStrategy extends UnitTestStrategy
 		};
 	}
 
+	// Resolves with true once no result has arrived for `stallTimeout`, false when the run
+	// ends first. A run that rejects resolves false too: awaiting it rethrows the error.
+	static #waitForResult(run: Promise<unknown>, lastResultAt: () => number): Promise<boolean>
+	{
+		return new Promise((resolve) => {
+			let timer: ReturnType<typeof setTimeout>;
+
+			const check = () => {
+				const silence = Date.now() - lastResultAt();
+				if (silence >= PlaywrightUnitStrategy.stallTimeout)
+				{
+					resolve(true);
+
+					return;
+				}
+
+				timer = setTimeout(check, PlaywrightUnitStrategy.stallTimeout - silence);
+			};
+
+			check();
+
+			run.then(
+				() => {
+					clearTimeout(timer);
+					resolve(false);
+				},
+				() => {
+					clearTimeout(timer);
+					resolve(false);
+				},
+			);
+		});
+	}
+
+	static #stallError(report: TestToken[]): ChefError
+	{
+		const seconds = Math.round(PlaywrightUnitStrategy.stallTimeout / 1000);
+		const last = [...report].reverse().find((token) => token.title);
+
+		return PlaywrightUnitStrategy.#runError(
+			CF.TEST_RUN_STALLED,
+			`The test page reported no results for ${seconds} s and the run was stopped.\n`
+			+ (last ? `It stalled after "${last.title}".\n` : '')
+			+ 'Mocha stopped running tests: an exception escaped into the test runner, or a test '
+			+ 'with its timeout turned off (this.timeout(0)) never ended.',
+		);
+	}
+
 	#getCachedBundle(options: UnitTestOptions): Promise<TestBundle>
 	{
 		const cacheKey = options.packageRoot + ':' + (options.file ?? '');
@@ -430,6 +486,7 @@ export class PlaywrightUnitStrategy extends UnitTestStrategy
 		const report: TestToken[] = [];
 		const consoleLogs: ConsoleLog[] = [];
 		let tracer: TraceMap | null = null;
+		let lastTokenAt = 0;
 
 		try
 		{
@@ -491,6 +548,7 @@ export class PlaywrightUnitStrategy extends UnitTestStrategy
 
 			// Expose function for browser to send tokens directly via CDP
 			await page.exposeFunction('__chefSendToken', (data: string) => {
+				lastTokenAt = Date.now();
 				try
 				{
 					const token = JSON.parse(data) as TestToken;
@@ -704,7 +762,8 @@ export class PlaywrightUnitStrategy extends UnitTestStrategy
 				return { report, stats: {}, consoleLogs, errors: [] };
 			}
 
-			const { stats } = await page.evaluate((): TestStats => {
+			lastTokenAt = Date.now();
+			const run = page.evaluate((): TestStats => {
 				return new Promise((resolve) => {
 					// @ts-ignore
 					globalThis.mocha.run(() => {
@@ -713,6 +772,26 @@ export class PlaywrightUnitStrategy extends UnitTestStrategy
 					});
 				});
 			});
+
+			// A debugger paused on a breakpoint is silent too, so a debug run is never cut short.
+			const stalled = isDebug || cdpPort
+				? null
+				: await PlaywrightUnitStrategy.#waitForResult(run, () => lastTokenAt);
+
+			if (stalled)
+			{
+				run.catch(() => {});
+				await browser.close();
+
+				return {
+					report,
+					stats: {},
+					consoleLogs,
+					errors: [PlaywrightUnitStrategy.#stallError(report)],
+				};
+			}
+
+			const { stats } = await run;
 
 			const coverage = collectsCoverage
 				? PlaywrightUnitStrategy.#toCoverage(await page.coverage.stopJSCoverage(), codeWithSourceMap, sourceMap)

@@ -359,6 +359,22 @@ Playwright exited with an error when running tests.
 chef test main.core --headed
 ```
 
+### CF3006 — Unit Tests Stopped Responding {#CF3006}
+
+The unit-test page reported no results for 5 minutes, and the run was stopped. The results received before that stay in the report, and the message names the result the run stalled after.
+
+Mocha stopped running tests: an exception escaped into the runner itself (for example, into the page's reporter), or a test with its timeout turned off (`this.timeout(0)`) never ended.
+
+**How to fix:**
+
+- Find the test that comes after the one named in the message and check that it ends
+- Don't turn a test's timeout off — set a finite one: `this.timeout(30000)`
+- Open the page in a browser and see where the run stops:
+
+```bash
+chef test main.core --headed
+```
+
 ### CF3011 — Coverage Below Threshold {#CF3011}
 
 A run with `--coverage` measured coverage below a threshold from `tests.coverage` in `bundle.config`. The tests themselves may have passed.

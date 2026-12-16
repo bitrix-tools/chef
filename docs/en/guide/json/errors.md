@@ -60,6 +60,7 @@ The `code` of a linter message is the rule id in ESLint format (`no-console`, `i
 | `CF.COVERAGE_DATA_OUTDATED`       | Warning: the source changed after the coverage was measured. |
 | `CF.PLAYWRIGHT_ERROR`             | Playwright launch error (e.g. browsers missing).     |
 | `CF.UNKNOWN_BROWSER`              | Unknown browser was requested.                       |
+| `CF.TEST_RUN_STALLED`             | The unit-test page reported no results for 5 minutes; the run was stopped. |
 | `CF.PLAYWRIGHT_CONFIG_NOT_FOUND`  | `playwright.config` not found.                       |
 
 In `chef test` `extensions[].errors[]` each entry is one failed test in one browser.
