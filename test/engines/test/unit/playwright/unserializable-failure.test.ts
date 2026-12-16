@@ -127,6 +127,24 @@ describe('PlaywrightUnitStrategy with values JSON cannot carry', function () {
 						assert.strictEqual(function handler() {}, 1);
 					});
 
+					it('class instance', () => {
+						// Constructor functions rather than classes: the bundle targets ES5, and
+						// the class helpers Babel adds come from the Bitrix page, not this one.
+						function Stack()
+						{
+							this.components = [];
+						}
+
+						function Component(stack)
+						{
+							this.element = document.createElement('div');
+							this.stack = stack;
+							stack.components.push(this);
+						}
+
+						assert.strictEqual(new Component(new Stack()), null);
+					});
+
 					it('after them', () => {});
 				});
 			`);
@@ -155,6 +173,10 @@ describe('PlaywrightUnitStrategy with values JSON cannot carry', function () {
 
 		it('reports a function as a failure', () => {
 			assert.equal(failure(result, 'function').actual, '[Function: handler]');
+		});
+
+		it('reports a class instance with a node and back-references as a failure', () => {
+			assert.deepEqual(failure(result, 'class instance').actual, { element: '<div></div>', stack: { components: ['[Circular]'] } });
 		});
 
 		it('runs the tests after them', () => {

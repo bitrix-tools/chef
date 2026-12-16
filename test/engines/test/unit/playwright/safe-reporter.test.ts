@@ -92,6 +92,31 @@ describe('safe reporter page script', () => {
 		assert.deepEqual(sent.actual, { first: { id: 1 }, second: { id: 1 }, node: '<div></div>' });
 	});
 
+	it('replaces the node and the back-references of a class instance', () => {
+		const page = createPage();
+
+		class Stack
+		{
+			components: Component[] = [];
+		}
+
+		class Component
+		{
+			element = fakeElement('<div></div>');
+			stack: Stack;
+
+			constructor(stack: Stack)
+			{
+				this.stack = stack;
+				stack.components.push(this);
+			}
+		}
+
+		const sent = page.fail({ actual: new Component(new Stack()), expected: null });
+
+		assert.deepEqual(sent.actual, { element: '<div></div>', stack: { components: ['[Circular]'] } });
+	});
+
 	it('replaces a function with its name', () => {
 		const page = createPage();
 
