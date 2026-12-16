@@ -9,6 +9,7 @@ import { assert } from 'chai';
 import { chromium } from 'playwright';
 
 import { PlaywrightUnitStrategy } from '../../../../../src/modules/engines/test/unit/playwright/playwright-unit-strategy';
+import { CF } from '../../../../../src/diagnostics/diagnostic-codes';
 import { fixturesPath } from '../../../../fixtures';
 
 import type { TestResult, TestToken, UnitTestOptions } from '../../../../../src/modules/engines/test/test-types';
@@ -158,6 +159,36 @@ describe('PlaywrightUnitStrategy with values JSON cannot carry', function () {
 
 		it('runs the tests after them', () => {
 			assert.isTrue(result.report.some((token) => token.id === 'TEST_PASSED' && token.title === 'after them'));
+		});
+	});
+
+	describe('a run that stops reporting', () => {
+		const stallTimeout = PlaywrightUnitStrategy.stallTimeout;
+
+		after(() => {
+			PlaywrightUnitStrategy.stallTimeout = stallTimeout;
+		});
+
+		it('is stopped with TEST_RUN_STALLED', async () => {
+			PlaywrightUnitStrategy.stallTimeout = 1000;
+			const options = createPackage(path.join(tmpDir, 'stall'), (server.address() as AddressInfo).port, `
+				describe('values', () => {
+					it('passes', () => {});
+
+					it('never ends', function () {
+						this.timeout(0);
+
+						return new Promise(() => {});
+					});
+				});
+			`);
+
+			const result = await new PlaywrightUnitStrategy().run(options);
+
+			assert.lengthOf(result.errors, 1);
+			assert.equal((result.errors[0] as any).code, CF.TEST_RUN_STALLED);
+			assert.include(result.errors[0].message, 'It stalled after "passes"');
+			assert.isTrue(result.report.some((token) => token.id === 'TEST_PASSED' && token.title === 'passes'));
 		});
 	});
 });

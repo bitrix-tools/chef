@@ -60,6 +60,7 @@
 | `CF.COVERAGE_DATA_OUTDATED`      | Предупреждение: исходники изменились после замера покрытия. |
 | `CF.PLAYWRIGHT_ERROR`            | Ошибка запуска Playwright (например, нет браузеров). |
 | `CF.UNKNOWN_BROWSER`             | Запрошен неизвестный браузер.                         |
+| `CF.TEST_RUN_STALLED`            | Страница unit-тестов 5 минут не сообщала результатов, прогон остановлен. |
 | `CF.PLAYWRIGHT_CONFIG_NOT_FOUND` | Не найден `playwright.config`.                        |
 
 В `extensions[].errors[]` для `chef test` каждой записи соответствует один упавший тест в одном браузере.
