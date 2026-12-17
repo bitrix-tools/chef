@@ -125,7 +125,9 @@ import { test, expect } from 'ui.test.e2e.auth';
 test('изменение администратора видно сотруднику', async ({ page, loginAs }) => {
   // page — пользователь по умолчанию (администратор)
   await page.goto('/settings/');
+  await expect(page.locator('.published-banner')).toBeHidden();
   await page.click('.publish-button');
+  await expect(page.locator('.published-banner')).toBeVisible();
 
   // сотрудник открывает ту же страницу в своём контексте
   const managerPage = await loginAs('manager');
@@ -134,6 +136,10 @@ test('изменение администратора видно сотрудн�
   await expect(managerPage.locator('.published-banner')).toBeVisible();
 });
 ```
+
+Начните с неопубликованного изменения. Дождитесь подтверждения публикации на странице администратора, чтобы при первом открытии страницы сотрудник увидел сохранённую версию.
+
+Для ручной проверки на тестовом стенде откройте сайт в двух отдельных профилях браузера. [Пример со вторым браузером](https://cloudbrowser.tv/browser-in-browser#browser-profiles) показывает, как оставить открытой страницу администратора и проверить другую учётную запись в отдельном профиле. Стенд должен быть доступен из обоих браузеров.
 
 Контекст, открытый через `loginAs`, автоматически закрывается по завершении теста.
 
