@@ -125,7 +125,9 @@ import { test, expect } from 'ui.test.e2e.auth';
 test('an admin change is visible to an employee', async ({ page, loginAs }) => {
   // page is the default user (the administrator)
   await page.goto('/settings/');
+  await expect(page.locator('.published-banner')).toBeHidden();
   await page.click('.publish-button');
+  await expect(page.locator('.published-banner')).toBeVisible();
 
   // the employee opens the same page in their own context
   const managerPage = await loginAs('manager');
@@ -134,6 +136,10 @@ test('an admin change is visible to an employee', async ({ page, loginAs }) => {
   await expect(managerPage.locator('.published-banner')).toBeVisible();
 });
 ```
+
+Start with an unpublished change. Wait for the administrator's publish confirmation before the employee opens the page, so their first navigation reads the saved revision.
+
+To check the same flow manually on a staging site, open it in two separate browser profiles. [This second-browser example](https://cloudbrowser.tv/browser-in-browser#browser-profiles) shows how to keep the admin page open while checking another account in a separate profile. Both browsers need to be able to reach the staging site.
 
 The context opened via `loginAs` is closed automatically when the test finishes.
 
