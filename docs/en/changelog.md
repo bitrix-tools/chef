@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.8.1 <Badge type="tip" text="12/21/2026" />
+
+`chef build` keeps the `css` key of `config.php` in line with the build: a bundle with styles gets the path to its own CSS, a bundle without styles loses the key. A path to another file and an array of files stay as they are. `chef create` no longer writes `css` to `config.php`: the path appears on the first build with styles.
+
 ## v2.8.0 <Badge type="tip" text="12/15/2026" />
 
 Videos of e2e tests on request. `chef test e2e --video` keeps the videos of failed tests, and `--video <mode>` takes any Playwright video mode: `on` records every test, `off` records none even when the config does. There is no need to edit `playwright.config.ts`: the mode overrides `video` in the `use` of the config and of every project, and keeps the video size set in the config. The option works with `chef test e2e`, `chef test module` and the e2e part of `chef test`. The paths to the videos of failed tests are printed in the summary, and with `--reporter json` they are in `attachments`.
