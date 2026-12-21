@@ -6,6 +6,8 @@ import * as bundleConfigStrategies from './strategies/index'
 import { ConfigStrategy } from '../config-strategy';
 import { PhpConfigParser } from './parser/php-config-parser';
 
+const PHP_STRING_LITERAL = `(?:'(?:[^'\\\\]|\\\\.)*'|"(?:[^"\\\\]|\\\\.)*")`;
+
 export function renderRel(rel: Array<string>): string
 {
 	return `${rel.map((item, i) => `${!i ? '\n' : ''}\t\t'${item}'`).join(',\n')}${rel.length ? ',\n\t' : ''}`;
@@ -92,6 +94,12 @@ export class PhpConfigManager extends ConfigManager<{ [key: string]: any }>
 				configContent = applyNamespace(configContent, namespace);
 			}
 
+			const css = this.get('css');
+			if (this.has('css') && (css === null || typeof css === 'string'))
+			{
+				configContent = applyCss(configContent, css);
+			}
+
 			fs.writeFileSync(configPath, configContent);
 		}
 	}
@@ -112,10 +120,7 @@ export function applyNamespace(configContent: string, namespace: string): string
 
 	const indent = relLine[1];
 	const entry = `${indent}'namespace' => '${escapePhpString(namespace)}',`;
-	const entryExp = new RegExp(
-		`^${indent}['"]namespace['"]\\s*=>\\s*(?:'(?:[^'\\\\]|\\\\.)*'|"(?:[^"\\\\]|\\\\.)*"),?[ \\t]*$`,
-		'm',
-	);
+	const entryExp = new RegExp(`^${indent}['"]namespace['"]\\s*=>\\s*${PHP_STRING_LITERAL},?[ \\t]*$`, 'm');
 
 	if (entryExp.test(configContent))
 	{
@@ -127,7 +132,62 @@ export function applyNamespace(configContent: string, namespace: string): string
 	return `${configContent.slice(0, relIndex)}${entry}\n${configContent.slice(relIndex)}`;
 }
 
+/**
+ * Writes the top-level `css` entry: `null` removes it, a string replaces its value or adds
+ * the entry after `js` (before `rel` when there is no single-line `js`). An entry that is not
+ * a single string, such as an array of files, is written by hand and stays as it is.
+ */
+export function applyCss(configContent: string, css: string | null): string
+{
+	const relLine = configContent.match(/^([ \t]*)['"]rel['"] =>/m);
+	if (!relLine)
+	{
+		return configContent;
+	}
+
+	const indent = relLine[1];
+	const entry = `${indent}'css' => '${escapePhpString(css ?? '')}',`;
+
+	if (new RegExp(`^${indent}['"]css['"]\\s*=>`, 'm').test(configContent))
+	{
+		const entryExp = new RegExp(`^${indent}['"]css['"]\\s*=>\\s*(${PHP_STRING_LITERAL}),?[ \\t]*(\\r?\\n|$)`, 'm');
+		const currentEntry = configContent.match(entryExp);
+		if (!currentEntry || parsePhpString(currentEntry[1]) === css)
+		{
+			return configContent;
+		}
+
+		const lineEnd = currentEntry[2];
+
+		return configContent.replace(entryExp, () => (css === null ? '' : `${entry}${lineEnd}`));
+	}
+
+	if (css === null)
+	{
+		return configContent;
+	}
+
+	const jsLine = configContent.match(new RegExp(`^${indent}['"]js['"]\\s*=>\\s*${PHP_STRING_LITERAL},[ \\t]*$`, 'm'));
+	if (jsLine)
+	{
+		const jsLineEnd = (jsLine.index ?? 0) + jsLine[0].length;
+
+		return `${configContent.slice(0, jsLineEnd)}\n${entry}${configContent.slice(jsLineEnd)}`;
+	}
+
+	const relIndex = relLine.index ?? 0;
+
+	return `${configContent.slice(0, relIndex)}${entry}\n${configContent.slice(relIndex)}`;
+}
+
 function escapePhpString(value: string): string
 {
 	return value.replaceAll('\\', '\\\\').replaceAll("'", "\\'");
+}
+
+function parsePhpString(literal: string): string
+{
+	const quote = literal[0];
+
+	return literal.slice(1, -1).replaceAll(new RegExp(`\\\\([\\\\${quote}])`, 'g'), '$1');
 }

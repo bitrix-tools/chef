@@ -29,7 +29,7 @@ describe('PackageCreator', () => {
 
 		await fs.writeFile(path.join(templateDir, 'bundle.config.js.txt'), 'module.exports = { input: "{{inputPath}}", output: { js: "{{outputPath}}" } };');
 		await fs.writeFile(path.join(templateDir, 'bundle.config.ts.txt'), 'export default { input: "{{inputPath}}", output: { js: "{{outputPath}}" } };');
-		await fs.writeFile(path.join(templateDir, 'config.php.txt'), "<?php\nreturn ['js' => '{{jsPath}}', 'css' => '{{cssPath}}'];");
+		await fs.writeFile(path.join(templateDir, 'config.php.txt'), "<?php\nreturn ['js' => '{{jsPath}}'];");
 		await fs.writeFile(path.join(templateDir, 'input.js.txt'), 'export class {{name}} {}');
 		await fs.writeFile(path.join(templateDir, 'unit.test.ts.txt'), 'describe("{{name}}", () => {});');
 		await fs.writeFile(path.join(templateDir, 'e2e.spec.ts.txt'), 'test("{{name}}", async () => {});');
@@ -143,6 +143,18 @@ describe('PackageCreator', () => {
 			const content = await fs.readFile(srcFile.absolutePath, 'utf-8');
 			// toPascalCase splits by non-word chars, so 'my-component' → 'MyComponent'
 			assert.include(content, 'MyComponent');
+		});
+	});
+
+	describe('config.php template', () => {
+		it('names no CSS: the build adds the entry when the bundle has styles', async () => {
+			const template = await fs.readFile(
+				path.join(import.meta.dirname, '../../src/commands/create/templates/config.php.txt'),
+				'utf-8',
+			);
+
+			assert.include(template, "'js' => '{{jsPath}}',");
+			assert.notInclude(template, "'css'");
 		});
 	});
 

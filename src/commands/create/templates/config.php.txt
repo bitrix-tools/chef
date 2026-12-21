@@ -6,7 +6,6 @@ if (!defined('B_PROLOG_INCLUDED') || B_PROLOG_INCLUDED !== true)
 
 return [
     'js' => '{{jsPath}}',
-    'css' => '{{cssPath}}',
     'rel' => [
         'main.core',
     ],

@@ -19,7 +19,7 @@ import { PhpConfigManager } from '../config/php/php-config-manager';
 import { CF } from '../../diagnostics/diagnostic-codes';
 import type { BasePackage } from '../packages/base-package';
 import type { BuildEngine } from '../engines/build/build-engine';
-import type { BuildOptions, BuildResult, BuildDiagnostic } from '../engines/build/build-types';
+import type { BuildOptions, BuildResult, BuildDiagnostic, BundleFileInfo } from '../engines/build/build-types';
 
 export class PackageBuilder
 {
@@ -124,6 +124,12 @@ export class PackageBuilder
 			const bundleConfig = this.#package.getBundleConfig();
 			phpConfig.set('namespace', bundleConfig.has('namespace') ? bundleConfig.get('namespace') : '');
 
+			const css = this.#resolveCssEntry(phpConfig.get('css'), buildResult.bundles ?? []);
+			if (css !== undefined)
+			{
+				phpConfig.set('css', css);
+			}
+
 			if (this.#package.shouldUpdatePhpConfig())
 			{
 				phpConfig.save(this.#package.getPhpConfigFilePath(), this.#package.getName());
@@ -131,6 +137,38 @@ export class PackageBuilder
 		}
 
 		return buildResult;
+	}
+
+	/**
+	 * The server loads the file named in `css` of config.php, so a path to the bundle's own
+	 * CSS follows the build: the entry is added when the bundle has styles and removed when it
+	 * has none. Returns `null` to remove the entry and `undefined` to leave it as it is: an entry
+	 * that names another file or several files is written by hand.
+	 */
+	#resolveCssEntry(currentEntry: unknown, bundles: BundleFileInfo[]): string | null | undefined
+	{
+		const outputCssPath = this.#package.getOutputCssPath();
+		const relativePath = path.relative(this.#package.getPath(), outputCssPath).split(path.sep).join('/');
+
+		const isEmpty = currentEntry === undefined || currentEntry === null || currentEntry === '';
+		const isOwnOutput = typeof currentEntry === 'string'
+			&& (
+				path.posix.normalize(currentEntry) === relativePath
+				|| currentEntry === path.posix.join(this.#package.getPublicPath(), relativePath)
+			);
+
+		if (!isEmpty && !isOwnOutput)
+		{
+			return undefined;
+		}
+
+		const hasStyles = bundles.some((bundle) => bundle.fileName === path.basename(outputCssPath));
+		if (!hasStyles)
+		{
+			return null;
+		}
+
+		return isOwnOutput ? currentEntry as string : `./${relativePath}`;
 	}
 
 	async generate(overrides: Partial<BuildOptions> = {}): Promise<BuildResult>

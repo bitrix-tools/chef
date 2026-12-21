@@ -95,4 +95,86 @@ describe('PhpConfigManager', () => {
 			assert.notInclude(result, 'namespace');
 		});
 	});
+
+	describe('css', () => {
+		let dir: string;
+		let configPath: string;
+
+		beforeEach(() => {
+			dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chef-php-config-'));
+			configPath = path.join(dir, 'config.php');
+		});
+
+		afterEach(() => {
+			fs.rmSync(dir, { recursive: true, force: true });
+		});
+
+		function save(source: string, css?: string | null): string
+		{
+			fs.writeFileSync(configPath, source);
+
+			const config = new PhpConfigManager();
+			config.loadFromFile(configPath);
+			config.set('rel', ['main.core']);
+			if (css !== undefined)
+			{
+				config.set('css', css);
+			}
+
+			config.save(configPath, 'test.extension');
+
+			return fs.readFileSync(configPath, 'utf-8');
+		}
+
+		const withCss = "<?php\nreturn [\n\t'js' => './dist/index.bundle.js',\n\t'css' => './dist/index.bundle.css',\n\t'rel' => [\n\t\t'main.core',\n\t],\n\t'skip_core' => false,\n];\n";
+		const withoutCss = "<?php\nreturn [\n\t'js' => './dist/index.bundle.js',\n\t'rel' => [\n\t\t'main.core',\n\t],\n\t'skip_core' => false,\n];\n";
+
+		it('removes the entry', () => {
+			assert.equal(save(withCss, null), withoutCss);
+		});
+
+		it('adds the entry after js', () => {
+			assert.equal(save(withoutCss, './dist/index.bundle.css'), withCss);
+		});
+
+		it('adds the entry before rel when js is not a single string', () => {
+			const result = save(
+				"<?php\nreturn [\n\t'js' => [\n\t\t'./dist/index.bundle.js',\n\t],\n\t'rel' => [],\n];\n",
+				'./dist/index.bundle.css',
+			);
+
+			assert.include(result, "\t],\n\t'css' => './dist/index.bundle.css',\n\t'rel' => [");
+		});
+
+		it('replaces the value', () => {
+			const result = save(withCss.replace('index.bundle.css', 'old.bundle.css'), './dist/index.bundle.css');
+
+			assert.equal(result, withCss);
+		});
+
+		it('keeps an entry with the same value as it is written', () => {
+			const source = withCss.replace("'css' => './dist/index.bundle.css',", '\'css\'  =>  "./dist/index.bundle.css",');
+
+			assert.equal(save(source, './dist/index.bundle.css'), source);
+		});
+
+		it('keeps an entry of the loaded config when css is not set', () => {
+			assert.equal(save(withCss), withCss);
+		});
+
+		it('keeps an array of files', () => {
+			const source = "<?php\nreturn [\n\t'css' => [\n\t\t'./dist/index.bundle.css',\n\t],\n\t'rel' => [],\n];\n";
+
+			assert.include(save(source, null), "\t'css' => [\n\t\t'./dist/index.bundle.css',\n\t],");
+		});
+
+		it('keeps a css key of a nested array', () => {
+			const result = save(
+				"<?php\nreturn [\n\t'settings' => [\n\t\t'css' => 'custom.css',\n\t],\n\t'rel' => [],\n];\n",
+				null,
+			);
+
+			assert.include(result, "\t\t'css' => 'custom.css',");
+		});
+	});
 });

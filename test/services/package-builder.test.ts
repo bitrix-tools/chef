@@ -794,6 +794,68 @@ describe('PackageBuilder', () => {
 			assert.isTrue(phpConfig.set.calledWith('namespace', ''), 'not the window default of the build');
 		});
 
+		describe('css entry of config.php', () => {
+			const styles = { fileName: 'extension.bundle.css', size: 10 };
+			const script = { fileName: 'extension.bundle.js', size: 10 };
+
+			async function buildWithCss(currentCss: unknown, bundles: BuildResult['bundles']): Promise<sinon.SinonStub>
+			{
+				const phpConfig = {
+					get: (key: string) => (key === 'css' ? currentCss : null),
+					set: sinon.stub(),
+					save: sinon.stub().resolves(),
+				};
+
+				stubBuildEngine(sandbox, createMockBuildResult({ dependencies: ['main.core'], bundles }));
+
+				await new PackageBuilder(createMockPackage({ phpConfig })).build();
+
+				return phpConfig.set;
+			}
+
+			it('removes the path to its own CSS when the bundle has no styles', async () => {
+				const set = await buildWithCss('./dist/extension.bundle.css', [script]);
+
+				assert.isTrue(set.calledWith('css', null));
+			});
+
+			it('adds the path to its own CSS when the bundle has styles', async () => {
+				const set = await buildWithCss('', [script, styles]);
+
+				assert.isTrue(set.calledWith('css', './dist/extension.bundle.css'));
+			});
+
+			it('keeps the public path to its own CSS when the bundle has styles', async () => {
+				const set = await buildWithCss('/test/dist/extension.bundle.css', [script, styles]);
+
+				assert.isTrue(set.calledWith('css', '/test/dist/extension.bundle.css'));
+			});
+
+			it('removes the public path to its own CSS when the bundle has no styles', async () => {
+				const set = await buildWithCss('/test/dist/extension.bundle.css', [script]);
+
+				assert.isTrue(set.calledWith('css', null));
+			});
+
+			it('leaves no entry when there was none and the bundle has no styles', async () => {
+				const set = await buildWithCss('', [script]);
+
+				assert.isTrue(set.calledWith('css', null));
+			});
+
+			it('leaves a path to another file as it is', async () => {
+				const set = await buildWithCss('/bitrix/css/main/custom.css', [script]);
+
+				assert.isFalse(set.calledWith('css'));
+			});
+
+			it('leaves an array of files as it is', async () => {
+				const set = await buildWithCss(['./dist/extension.bundle.css'], [script]);
+
+				assert.isFalse(set.calledWith('css'));
+			});
+		});
+
 		it('DOES call phpConfig.set with empty array when build succeeded with no dependencies (regression guard)', async () => {
 			// Important: an honestly empty dependencies list (e.g. a utility extension with no
 			// external imports) must still be written so PhpConfigManager.save() can apply the

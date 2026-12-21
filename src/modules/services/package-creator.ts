@@ -132,7 +132,6 @@ export class PackageCreator
 			template: configPhpTemplate,
 			replacements: {
 				jsPath: `./dist/${outputFileName}`,
-				cssPath: `./dist/${createOutputFileName(extensionName, 'css')}`,
 			},
 		});
 

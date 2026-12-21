@@ -115,6 +115,8 @@ Chef automatically updates the `rel` array on build — it analyzes imports and 
 
 On build Chef also writes `namespace` from `bundle.config`, so the server takes the namespace of the extension from `config.php` instead of reading `bundle.config` on every hit. An extension without `namespace` gets an empty string.
 
+Chef keeps the `css` key in line with the build when it holds the path to the bundle's own CSS (`./dist/<name>.bundle.css`, `dist/...` or the public path `/bitrix/js/...`) or is missing: a bundle with styles gets the path, a bundle without styles loses the key. A path to another file or an array of files stays as it is. `chef create` writes `config.php` without `css`: the path appears on the first build with styles.
+
 ## Loading on a Page
 
 ```php

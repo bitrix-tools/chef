@@ -9,6 +9,7 @@ chef (`@bitrix/chef`) builds, type-checks, lints and tests Bitrix JS extensions.
 - **Sources and output** — sources live in `src/` (or `script.es6.js`). `chef build` writes bundles (`dist/*.bundle.js`, `*.css`, `*.map`, `script.js`) and `config.php`, regenerating them on every build.
 - **Dependencies** — the `rel` list in `config.php` is derived from the imports in `src/`. Extensions listed in `inline` of `bundle.config` are left out of it: the code used from them is bundled in.
 - **Namespace** — `namespace` in `config.php` is copied from `bundle.config` on every build; an extension without one gets an empty string. The server takes the namespace of an extension from there, so it is not edited by hand.
+- **CSS** — `css` in `config.php` follows the build when it names the bundle's own CSS or is missing: the path is added when the bundle has styles and removed when it has none. A path to another file or an array of files is left as it is.
 - **Project root** — chef finds it by itself (a Bitrix source repository or a project with `local/`), so commands work from anywhere inside it.
 
 ## What chef can do
