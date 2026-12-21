@@ -1,6 +1,6 @@
 {
   "name": "@bitrix/chef",
-  "version": "2.8.0",
+  "version": "2.8.1",
   "description": "Bitrix frontend tool",
   "publishConfig": {
     "access": "public"
@@ -79,7 +79,7 @@
     "autoprefixer": "^10.7.1",
     "boxen": "^9.0.0",
     "browserslist": "^4.29.6",
-    "caniuse-lite": "^1.0.30001833",
+    "caniuse-lite": "^1.0.30001835",
     "chalk": "^6.0.1",
     "chokidar": "^6.0.0",
     "commander": "^15.1.0",
