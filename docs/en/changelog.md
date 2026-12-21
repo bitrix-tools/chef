@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.8.2 <Badge type="tip" text="12/21/2026" />
+
+`chef test unit` no longer hangs when a test fails an assertion on a value that JSON cannot carry: `window`, a DOM node, a function or an object that refers to itself. The report shows such values as text: `[object Window]`, `<div></div>`, `[Function: name]`, `[Circular]`. The failure is visible, the run goes on and exits with code 1. When the test page sends no results for 5 minutes, `chef test unit` stops the run with `CF3006` and names the test after which results stopped coming. With `--debug` and `--cdp-port` there is no time limit.
+
 ## v2.8.1 <Badge type="tip" text="12/21/2026" />
 
 `chef build` keeps the `css` key of `config.php` in line with the build: a bundle with styles gets the path to its own CSS, a bundle without styles loses the key. A path to another file and an array of files stay as they are. `chef create` no longer writes `css` to `config.php`: the path appears on the first build with styles.
