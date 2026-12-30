@@ -57,6 +57,34 @@ describe('chef init', () => {
 			assert.isTrue(fs.existsSync(path.join(tmpProject, 'playwright.config.ts')));
 			assert.isTrue(fs.existsSync(path.join(tmpProject, '.env.test')));
 		});
+
+		for (const flag of ['--force', '-f'])
+		{
+			it(`should overwrite existing test config files with ${flag} without prompting`, async () => {
+				const files = ['playwright.config.ts', '.env.test'];
+				for (const file of files)
+				{
+					fs.writeFileSync(path.join(tmpProject, file), '// custom content');
+				}
+
+				const { exitCode, output } = await runChef(
+					['init', 'tests', flag],
+					{ cwd: tmpProject, timeout: 10000 },
+				);
+
+				assert.equal(exitCode, 0);
+				assert.notInclude(output, 'Overwrite?');
+				assert.include(output, 'Files replaced:');
+				for (const file of files)
+				{
+					const expected = fs.readFileSync(
+						path.resolve(import.meta.dirname, '../../src/commands/init/templates', `${file}.txt`),
+						'utf-8',
+					);
+					assert.equal(fs.readFileSync(path.join(tmpProject, file), 'utf-8'), expected);
+				}
+			});
+		}
 	});
 
 	describe('init agents', () => {

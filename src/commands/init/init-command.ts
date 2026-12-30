@@ -19,7 +19,7 @@ const initTestsCommand = new Command('tests')
 	.description('Set up Playwright config and .env.test for browser tests')
 	.option('-f, --force', 'Overwrite existing files without prompting')
 	.addOption(createPathOption('Project root where configs and helpers will be initialized'))
-	.action(async () => {
+	.action(async (options: { force?: boolean }) => {
 		console.log(
 			multiline`
 				Preparing test environment in ${Environment.getRoot()}
@@ -37,7 +37,7 @@ const initTestsCommand = new Command('tests')
 			templateDirectory: path.join(import.meta.dirname, 'templates'),
 		});
 
-		const result = await initializer.initTests();
+		const result = await initializer.initTests({ force: options.force });
 
 		const statusMap = {
 			[SaveFileStatus.CREATED]: 'Files created:',

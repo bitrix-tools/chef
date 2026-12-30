@@ -49,7 +49,7 @@ Generated with recommended settings:
 }
 ```
 
-If `tsconfig.json` already existed, Chef will not overwrite it. Add the line manually:
+If `tsconfig.json` already existed, Chef will ask whether to overwrite it (the default is no). If you kept the existing file, add the line manually:
 
 ```json
 {

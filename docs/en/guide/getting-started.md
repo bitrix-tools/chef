@@ -63,7 +63,7 @@ PASSWORD=your_password
 Do not commit `.env.test` to version control — it contains sensitive credentials. Add it to `.gitignore`.
 :::
 
-**`tsconfig.json`** — if the file already existed before initialization, Chef will not overwrite it. In that case, add the line manually:
+**`tsconfig.json`** — if the file already existed before initialization, Chef will ask whether to overwrite it (the default is no). If you kept the existing file, add the line manually:
 
 ```json
 {
