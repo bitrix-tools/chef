@@ -34,12 +34,14 @@ export class ProjectInitializer
 	async initTests(options: { force?: boolean; theme?: object } = {}): Promise<InitTestsResult>
 	{
 		const templateManager = new TemplateManager(this.#templateDirectory);
+		const onConfirm = options.force ? async () => true : undefined;
 
 		const playwrightConfigPath = path.join(this.#rootPath, 'playwright.config.ts');
 		const playwrightConfigContent = await templateManager.get('playwright.config.ts.txt');
 		const playwrightConfigStatus = await safeFileWrite({
 			filePath: playwrightConfigPath,
 			data: playwrightConfigContent,
+			onConfirm,
 		});
 
 		const dotEnvTestPath = path.join(this.#rootPath, '.env.test');
@@ -47,6 +49,7 @@ export class ProjectInitializer
 		const dotEnvTestStatus = await safeFileWrite({
 			filePath: dotEnvTestPath,
 			data: dotEnvTestContent,
+			onConfirm,
 		});
 
 		return {
